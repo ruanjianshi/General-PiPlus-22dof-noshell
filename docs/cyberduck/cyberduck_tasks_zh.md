@@ -1,19 +1,50 @@
 # CyberDuck 资产入库与任务契约
 
-本文记录 CyberDuck V2（MicroDuck 二次开发样机）在 UniLab 1.6.6 中的资产登记、
+本文记录 CyberDuck 家族（MicroDuck 二次开发样机）在 UniLab 中的资产登记、
 URDF 审计结论、观测/动作维度契约，以及后续任务（全向移动、翻滚、倒地自启、侧翻）
-的扩展方式。目标是：**所有 CyberDuck 任务共用同一套观测/动作维度，训练好的策略
+的扩展方式。目标是：**同一台机器人上的所有任务共用一套观测/动作维度，训练好的策略
 可以在任务间热切换（warm start / 直接互换）**。
 
-## 1. 资产登记
+家族有两个型号，**分别放在两个资产目录、各自有独立的接口契约**：
+
+| 型号 | 资产目录 | 末端执行器 | 每腿伺服 | 本文适用范围 |
+|---|---|---|---|---|
+| CyberDuck **Wheel** | `src/unilab/assets/robots/cyberduck-wheel/` | 同步带驱动的两个滚轮（47:36），ankle 是速度伺服 | 4 位置 + 1 速度 | §1–§12 全部（历史任务与部署包） |
+| CyberDuck **Leg** | `src/unilab/assets/robots/cyberduck-leg/` | 楔形足垫，ankle 是位置伺服 | 5 位置 | §13（资产与契约，尚未注册任务） |
+
+**两个型号的接口不可互换**：Wheel 的动作是 12 位置 + 2 轮速（14 维）、观测 59/62；
+Leg 的动作是 14 个位置关节（每腿 5 个，含 ankle），观测因此是 61/64。把 Wheel 的
+checkpoint 直接喂给 Leg 会维度不匹配，语义也不对（轮速 vs 踝角）。
+
+## 1. 资产登记（CyberDuck Wheel）
 
 ```text
-src/unilab/assets/robots/cyberduck/
-├── cyberduck.xml      # 机器人 MJCF（运动学/惯量来自 URDF，碰撞/伺服/传感器是 UniLab 的）
-├── scene_flat.xml     # 场景片段：地板 + 4 个滚轮接触传感器 + stand keyframe
-├── source.urdf        # SolidWorks 导出原件（审计与追溯用）
-└── assets/*.STL       # 20 个网格，27 MB，不进 git（见 .gitignore）
+src/unilab/assets/robots/cyberduck-wheel/
+├── cyberduck-wheel.xml  # 机器人 MJCF（运动学/惯量来自 URDF，碰撞/伺服/传感器是 UniLab 的）
+├── scene_flat.xml       # 场景片段：地板 + 4 个滚轮接触传感器 + stand/home keyframe
+├── source.urdf          # SolidWorks 导出原件（审计与追溯用）
+└── assets/*.STL         # 20 个网格，27 MB，不进 git（见 .gitignore）
 ```
+
+> 2026-12-23 改名：加入足式型号后，**所有与轮式相关的名字统一加 `-wheel` / `_wheel`
+> 后缀**，与 `cyberduck-leg` 并列，避免以后建足式任务时撞名：
+>
+> | 类别 | 改名 |
+> |---|---|
+> | 资产目录 | `robots/cyberduck/` → `robots/cyberduck-wheel/`，MJCF → `cyberduck-wheel.xml` |
+> | 参考动作 | `motions/cyberduck/` → `motions/cyberduck-wheel/` |
+> | 部署包 | `deploy/cyberduck_*` → `deploy/cyberduck-wheel/cyberduck_*` |
+> | python 包 | `tasks/locomotion/cyberduck_wheel/` → `tasks/locomotion/cyberduck_wheel/` |
+> | 配置目录 | `conf/ppo/task/cyberduck_*_flat/` → `conf/ppo/task/cyberduck_wheel_*_flat/` |
+> | registry 名 | `CyberDuckStandFlat` → `CyberDuckWheelStandFlat`（其余同理） |
+> | CLI 任务名 | `--task cyberduck_stand_flat` → `--task cyberduck_wheel_stand_flat` |
+> | 测试目录 | `tests/envs/locomotion/cyberduck_wheel/` → `.../cyberduck_wheel/` |
+>
+> **日志目录名随 registry 名变化**：新训练的 run 落在
+> `logs/rsl_rl_ppo/CyberDuckWheel*/`。已有的历史 run 仍在
+> `logs/rsl_rl_ppo/CyberDuck*/`，所以配置里的 checkpoint 路径**保留旧目录名**
+> （见 `cyberduck_wheel_roll_flat/base.yaml` 的 teacher/recovery 路径）——那是
+> 磁盘上真实存在的历史产物，不是遗漏。
 
 命名约定与 g1/go2 一致：`scene_flat.xml` 用 `<include>` 引机器人 XML；
 **keyframe 与 contact sensor 只写在场景片段里**（仓库规则，不写进 `robot.xml`）。
@@ -22,15 +53,15 @@ Hugging Face 托管的官方机器人，本地样机不需要登记（也不会�
 
 任务登记：
 
-- 任务包 `src/unilab/tasks/locomotion/cyberduck/__init__.py`：
-  `registry.register_env_config("CyberDuckStandFlat", ManagerBasedRlEnvCfg)` +
+- 任务包 `src/unilab/tasks/locomotion/cyberduck_wheel/__init__.py`：
+  `registry.register_env_config("CyberDuckWheelStandFlat", ManagerBasedRlEnvCfg)` +
   `registry.register_env(..., sim_backend="mujoco")`；
 - 已加入 `src/unilab/tasks/__init__.py` 的 `__unilab_registry_modules__`；
-- owner YAML：`conf/ppo/task/cyberduck_stand_flat/{base.yaml, mujoco.yaml}`。
+- owner YAML：`conf/ppo/task/cyberduck_wheel_stand_flat/{base.yaml, mujoco.yaml}`。
 
 ## 2. 从 URDF 到 UniLab MJCF 改了什么
 
-SolidWorks 直出的 MJCF 不能直接训练，做了下面这些改动（全部在 `cyberduck.xml`）：
+SolidWorks 直出的 MJCF 不能直接训练，做了下面这些改动（全部在 `cyberduck-wheel.xml`）：
 
 | 项目 | 导出件 | 入库版本 | 原因 |
 |---|---|---|---|
@@ -74,7 +105,7 @@ SolidWorks 直出的 MJCF 不能直接训练，做了下面这些改动（全部
 
 1. **同步带比不一致**：URDF/CSV 写 `mimic ×1.210526`（= 46/38），你给的实物是 **47:36
    = 1.305556**，差 7.9%。我按 47:36 建模。若最终以 46/38 为准，只改
-   `cyberduck.xml` 里 4 条 `<equality polycoef>` 的系数即可（地面速度标定会同步变化：
+   `cyberduck-wheel.xml` 里 4 条 `<equality polycoef>` 的系数即可（地面速度标定会同步变化：
    0.0392 → 0.0363 m/rad）。
 2. **关节限位 CSV 与 URDF 不一致**（CSV 是 SolidWorks 原始值，URDF 是被改过的）：
    - `neck_pitch` 上限：CSV **2.92** vs URDF **1.877**
@@ -162,7 +193,7 @@ SolidWorks 直出的 MJCF 不能直接训练，做了下面这些改动（全部
 2. **滚轮滚阻/轴承阻力**——当前只有滑动摩擦 DR，球的滚动阻力在 MuJoCo 里不建模
    （`condim=3` 无 torsional/rolling friction），实机轮子会"更沉"。
 
-`CyberDuckJointFriction`（`tasks/locomotion/cyberduck/manager_terms.py`）是为补
+`CyberDuckJointFriction`（`tasks/locomotion/cyberduck_wheel/manager_terms.py`）是为补
 UniLab 1.6.6 的空白而写的：entity 层早就有 `dof_frictionloss` / `dof_damping` 的
 reset 能力（MuJoCo backend 也声明支持），但 mdp 只暴露了 `dof_armature`。它支持
 单个区间或 `{关节名正则: [low, high]}` 分组，两种 reset 选择器（row ids 与
@@ -171,15 +202,15 @@ reset 能力（MuJoCo backend 也声明支持），但 mdp 只暴露了 `dof_arm
 ## 6. 任务路线图（全部共用第 4 节契约）
 
 新增任务的正确做法是 **新建 `conf/ppo/task/cyberduck_<name>_flat/base.yaml`，
-`defaults: - /task/cyberduck_stand_flat/base` 继承观测/动作/DR，只改
-命令、奖励、终止**；`tasks/locomotion/cyberduck/__init__.py` 里加一行注册。
+`defaults: - /task/cyberduck_wheel_stand_flat/base` 继承观测/动作/DR，只改
+命令、奖励、终止**；`tasks/locomotion/cyberduck_wheel/__init__.py` 里加一行注册。
 
 | 任务 | 新增内容 | 关键 term |
 |---|---|---|
-| `CyberDuckStandFlat`（已交付） | 站立保持 | `track_linear_velocity`(零指令) + `upright` + `posture` + `base_height` |
-| `CyberDuckDriveFlat`（轮式） | `vx∈[-0.5,0.7]`、`wz∈[-1,1]`、`vy=0`（横移交给侧步任务）；`upright` 0.6/std 0.3 允许侧倾；`posture` 0.8（hip_roll std 0.35）；`joint_vel` 只罚 12 个腿/头关节 | `track_linear/angular_velocity` + `upright` + `posture` + `base_height` |
-| `CyberDuckSideStepFlat`（侧步） | 只 `vy∈±0.08`；`body_pose` 末两槽放教师时钟；奖励=教师动作模仿 1.0 + 左右卸载力跟踪 0.6 + 加载脚滑移 −0.5 + 带号侧向速度 1.0 | `reference_action` + `load_tracking` + `loaded_slip` + `lateral_progress` |
-| `CyberDuckRollFlat`（翻滚/前滚，已实现 2026-12-16） | 状态式 roulade（无相位时钟）：站立/中段翻滚 spawn、tuck、FK 贴地 | `roulade_progress`（支持+矢状门控）、head latch/head pivot、落地完成门控系列、`stand_tax`、`rise_velocity`；详见 `docs/cyberduck/cyberduck_roll_training_zh.md` |
+| `CyberDuckWheelStandFlat`（已交付） | 站立保持 | `track_linear_velocity`(零指令) + `upright` + `posture` + `base_height` |
+| `CyberDuckWheelDriveFlat`（轮式） | `vx∈[-0.5,0.7]`、`wz∈[-1,1]`、`vy=0`（横移交给侧步任务）；`upright` 0.6/std 0.3 允许侧倾；`posture` 0.8（hip_roll std 0.35）；`joint_vel` 只罚 12 个腿/头关节 | `track_linear/angular_velocity` + `upright` + `posture` + `base_height` |
+| `CyberDuckWheelSideStepFlat`（侧步） | 只 `vy∈±0.08`；`body_pose` 末两槽放教师时钟；奖励=教师动作模仿 1.0 + 左右卸载力跟踪 0.6 + 加载脚滑移 −0.5 + 带号侧向速度 1.0 | `reference_action` + `load_tracking` + `loaded_slip` + `lateral_progress` |
+| `CyberDuckWheelRollFlat`（翻滚/前滚，已实现 2026-12-16） | 状态式 roulade（无相位时钟）：站立/中段翻滚 spawn、tuck、FK 贴地 | `roulade_progress`（支持+矢状门控）、head latch/head pivot、落地完成门控系列、`stand_tax`、`rise_velocity`；详见 `docs/cyberduck/cyberduck_roll_training_zh.md` |
 | `CyberDuckRecoveryFlat`（倒地自启） | reset 采样仰/俯/侧躺姿；起身里程碑奖励（高度+直立+四轮着地） | `rise` + `recover_complete` + `settle`（可参考 `xqrobotwl` 跌倒恢复的教训） |
 | `CyberDuckSideRollFlat`（侧翻） | 侧向 body_pose 相位 + `hip_roll` 目标 | 侧向姿态跟踪 + 关节限位惩罚 |
 
@@ -212,14 +243,14 @@ reset 能力（MuJoCo backend 也声明支持），但 mdp 只暴露了 `dof_arm
 
   ```bash
   export UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab"
-  uv run train --algo ppo --task cyberduck_stand_flat --sim mujoco \
+  uv run train --algo ppo --task cyberduck_wheel_stand_flat --sim mujoco \
     algo.num_envs=1024 algo.max_iterations=1500 training.no_play=true
   # 回放/录像：--render-mode record 会把 play_video.mp4 写进所选 run 目录
-  uv run eval --algo ppo --task cyberduck_stand_flat --sim mujoco --load-run -1 \
+  uv run eval --algo ppo --task cyberduck_wheel_stand_flat --sim mujoco --load-run -1 \
     --render-mode record
 
   # 小规模冒烟（本机）
-  uv run train --algo ppo --task cyberduck_stand_flat --sim mujoco \
+  uv run train --algo ppo --task cyberduck_wheel_stand_flat --sim mujoco \
     algo.num_envs=64 algo.max_iterations=2 training.no_play=true
   ```
 
@@ -227,7 +258,7 @@ reset 能力（MuJoCo backend 也声明支持），但 mdp 只暴露了 `dof_arm
   想真正跑一遍策略要用 `record` / `interactive` / `viser`。
 
 - 本机实测：64 env 约 3k steps/s，256 env 约 1 万 steps/s 量级；正式训练（1024+ env）
-  仍然建议放 GPU 服务器，把 `cyberduck/assets/*.STL` 一起同步过去（不进 git）。
+  仍然建议放 GPU 服务器，把 `cyberduck-wheel/assets/*.STL` 一起同步过去（不进 git）。
 
 ### 7.1 部署侧必须复现的契约
 
@@ -253,15 +284,15 @@ critic（62 维）里，不参与部署。逐项对齐：
 
 ## 8. 测试
 
-`tests/envs/locomotion/cyberduck/test_manager_based_cfg.py`：
+`tests/envs/locomotion/cyberduck_wheel/test_manager_based_cfg.py`：
 
 - 4 个快速用例锁 owner YAML（任务名、场景、动作布局、命令槽、roller/ankle 不进接口）；
 - 1 个 `slow` 用例真正构造 `ManagerBasedRlEnv`，断言
   `action_space=(14,)`、`obs_groups_spec={"obs":59,"critic":62}`、reset 输出形状。
 
 ```bash
-uv run pytest tests/envs/locomotion/cyberduck/test_manager_based_cfg.py -q          # 快速
-uv run pytest tests/envs/locomotion/cyberduck/test_manager_based_cfg.py -q -m slow  # 含构造
+uv run pytest tests/envs/locomotion/cyberduck_wheel/test_manager_based_cfg.py -q          # 快速
+uv run pytest tests/envs/locomotion/cyberduck_wheel/test_manager_based_cfg.py -q -m slow  # 含构造
 ```
 
 ## 9. 本机验证结果（2026-12-12，M4 Mac mini）
@@ -483,7 +514,7 @@ checkpoint 扫描（随机指令）：wz RMSE / 成功率
 相位奖励能让它抬起一条腿，但**一个任务里同时学轮式驱动、差速转向和侧步**，1500 iter 不够且互相打架。
 stand 在新契约下无退化（0 摔、倾角 0.65°、action-rate 0.23）。
 
-**已拆分**：侧步独立成 `CyberDuckSideStepFlat`（`conf/ppo/task/cyberduck_side_step_flat/`）：
+**已拆分**：侧步独立成 `CyberDuckWheelSideStepFlat`（`conf/ppo/task/cyberduck_wheel_side_step_flat/`）：
 
 - 指令只保留 `vy ∈ ±0.08`（vx = wz = 0），`max_iterations: 6000`（MicroDuck 的 swizzle 用 5 万）；
 - 相位奖励 `phase_gait` 权重 1.5 迁到这个任务，轮式 `CyberDuckWalkFlat` 恢复为 `vy = 0` 的
@@ -522,7 +553,7 @@ stand 在新契约下无退化（0 摔、倾角 0.65°、action-rate 0.23）。
 2. 大幅提高相位权重（8–10×）+ 收紧跟踪核，同时接受更高的早期摔倒率，用远大于 3000 的预算训练。
 
 **最终状态（2026-12-13）**：用户要求保持干净契约，以上相位/侧步相关设计已全部回退——
-`gait_phase` 观测、`CyberDuckPhaseGait`/`CyberDuckGaitPhase` 任务项、`CyberDuckSideStepFlat`
+`gait_phase` 观测、`CyberDuckPhaseGait`/`CyberDuckGaitPhase` 任务项、`CyberDuckWheelSideStepFlat`
 任务与注册均已删除，观测恢复 **59 / 62**。侧步作为待办保留，调研与方案见
 [`docs/cyberduck/cyberduck_lateral_plan_zh.md`](cyberduck_lateral_plan_zh.md)（其中扩维部分已标注暂不执行）。
 当前交付：stand（新 HOME，59/62）与 walk（轮式 vx/wz，59/62）。
@@ -679,7 +710,7 @@ weight −0.02）：斜滚所需的 ~4.8 rad/s 罚 0.009/步，超过横移收�
 checkpoint 初始化。但直接喂会爆：站姿/行走任务里 **twist 指令恒为 0**，obs 归一化器在
 46–48 维的 std 为 0，归一化后 0.08 变成 ~8e4。修正：把 checkpoint 的
 `obs_normalizer._std[47]`（twist vy）设为 0.1 后保存到
-`logs/rsl_rl_ppo/CyberDuckSideStepFlat/warmstart_stand/model_1499.pt`，用
+`logs/rsl_rl_ppo/CyberDuckWheelSideStepFlat/warmstart_stand/model_1499.pt`，用
 `algo.load_run=<该文件>` 续训（`algo.resume` 是已移除的旧键；`load_run` 支持直接路径，
 注意 Hydra 不接受含 `~` 的绝对路径，用相对路径）。热启动后策略在侧移环境里 500 步零摔倒、
 倾角 0.6–1.2°、站高 0.219、零自旋——站稳这个前提由站姿策略继承，PPO 只在此基础上探索
@@ -837,11 +868,11 @@ weight −0.2，站立时为 0，随漂移线性增长），从 model_3500 继�
   **不指定高度**）；
 - 指令 ±0.08（覆盖不同速度），仍从站立策略重新训练。
 
-## 11. 跌倒自启 StandUp（CyberDuckStandUpFlat，2026-12-14）
+## 11. 跌倒自启 StandUp（CyberDuckWheelStandUpFlat，2026-12-14）
 
 **契约**（官方 14 维动作）：
 - action 14 = 12 个关节位置（含颈部/头）+ 2 个轮速；obs 59 / critic 62（与 stand 任务
-  完全一致，直接继承 `cyberduck_stand_flat/base`）；
+  完全一致，直接继承 `cyberduck_wheel_stand_flat/base`）；
 - 指令 `twist` 全 0，`head_pose`/`body_pose` 全 0。
 
 **跌倒重置**：任务侧 `CyberDuckFallenReset` 事件（reset 模式，在 `reset_scene_to_default`
@@ -856,7 +887,7 @@ weight −0.2，站立时为 0，随漂移线性增长），从 model_3500 继�
 - `posture` 0.3（收敛到 HOME 姿态）、`action_rate` −0.02、`joint_vel` −0.0005
 - 线性/角速度跟踪、alive、push 均关闭
 
-**训练**：从官方站姿策略 `CyberDuckStandFlat/model_1499` 热启动（14 维，无需切片），
+**训练**：从官方站姿策略 `CyberDuckWheelStandFlat/model_1499` 热启动（14 维，无需切片），
 PPO 4000 iter（从 1499 到 5499），512 env，σ=0.5、entropy 5e-3，保存间隔 500。
 监控脚本 `/tmp/cyberduck_eval/check_standup.py`：每个保存点确定性评估 16 env × 500 步，
 报告起身成功率、站直占比、平均起身时间、末段高度/倾角。
@@ -886,7 +917,7 @@ PPO 4000 iter（从 1499 到 5499），512 env，σ=0.5、entropy 5e-3，保存�
 3. **蹲姿局部最优**：`standing` 是 0.20 m 处的硬门限，`base_height` 二次项在
    0.145 m 的梯度很弱；从倒姿先学会"坐直"后无连续梯度继续伸腿。
 
-v2 配置（`conf/ppo/task/cyberduck_standup_flat/base.yaml`）：
+v2 配置（`conf/ppo/task/cyberduck_wheel_standup_flat/base.yaml`）：
 
 - `CyberDuckFallenReset` 改为用后端 MuJoCo 模型做 FK：按采样姿态/关节位算出
   最低 geom 到地面的有符号距离，把 root z 精确抬到 `ground_clearance=0.003`；
@@ -905,10 +936,14 @@ v2 配置（`conf/ppo/task/cyberduck_standup_flat/base.yaml`）：
   保存间隔 500。评估脚本把 `common_step_counter` 置为最终课程阶段（全翻转倒姿）
   后再重置，保证监控数字代表完整难度。
 
-## 12. 侧移部署包（deploy/cyberduck_side_step_v1，2026-12-15）
+## 12. 侧移部署包（deploy/cyberduck-wheel/cyberduck_side_step_v1，2026-12-15）
 
-来源：`CyberDuckSideStepFlat` run `2026-12-14_08-18-29_mujoco` 最终 `model_28500.pt`。
-目录 `deploy/cyberduck_side_step_v1/` 及压缩包 `deploy/cyberduck_side_step_v1.zip`：
+> 部署包在本仓库统一放在 `deploy/<型号>/<包名>/`：轮式全部在
+> `deploy/cyberduck-wheel/`，足式预留 `deploy/cyberduck-leg/`（暂无）。
+> 2026-12-23 之前它们直接放在 `deploy/` 下，包名不变。
+
+来源：`CyberDuckWheelSideStepFlat` run `2026-12-14_08-18-29_mujoco` 最终 `model_28500.pt`。
+目录 `deploy/cyberduck-wheel/cyberduck_side_step_v1/` 及压缩包 `deploy/cyberduck-wheel/cyberduck_side_step_v1.zip`：
 
 - `policy.onnx` + `policy.onnx.data`：`[1,59] → [1,10]`，观测归一化烘进图；
   与 checkpoint 手动 MLP 复算最大误差 5.96e-7。
@@ -983,7 +1018,7 @@ qe 0.156 vs 0.03）。视频：`logs/reference/cyberduck_standup_v9_final_single
    - `success=1.00`，末段 `h=0.219 m`、`tilt≈0.4°`、四轮接触 `0.99`（per-seed .982–.997）、`qe≈0.025 rad`（1 个 seed .079）、轮速 `0.86 rad/s`、水平速度 `0.03 m/s`、`drift mean≈0.31 m`（0.29–0.33）、`p95≈0.58 m`（0.51–0.64）、0 摔；
    - 残差：起身翻正过程平均平移 ~0.3 m；站起后不再移动（水平速度 ~0.03 m/s、轮速 <1 rad/s）。
 
-**部署包**：`deploy/cyberduck_standup_v1/`（zip 同名）：单 ONNX（两 MLP + 门控；输入 `obs[1,59], mode, streak`，输出 `actions[1,14], next_mode, next_streak`）、`contract.json`、`cyberduck_standup_policy.py`（维护 mode/streak、59 维观测拼装、14 维动作解码、head_roll 目标保持 HOME、轮速 ±10 rad/s 限幅）、`README.md`。闭环 ONNX 验证：`wheels=0.996, qe=0.025, tilt=0.53°, ws=0.78, drift≈0.30 m`。视频：`logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4`（前倒/仰倒/左/右侧倒，末帧四轮 HOME、头水平）。
+**部署包**：`deploy/cyberduck-wheel/cyberduck_standup_v1/`（zip 同名）：单 ONNX（两 MLP + 门控；输入 `obs[1,59], mode, streak`，输出 `actions[1,14], next_mode, next_streak`）、`contract.json`、`cyberduck_standup_policy.py`（维护 mode/streak、59 维观测拼装、14 维动作解码、head_roll 目标保持 HOME、轮速 ±10 rad/s 限幅）、`README.md`。闭环 ONNX 验证：`wheels=0.996, qe=0.025, tilt=0.53°, ws=0.78, drift≈0.30 m`。视频：`logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4`（前倒/仰倒/左/右侧倒，末帧四轮 HOME、头水平）。
 
 ### 11.4 最终定稿（2026-12-16 06:10）：v26 恢复策略 + 站姿门控
 
@@ -991,7 +1026,7 @@ v26 在 v25 基础上增强 `position_drift`（std 0.5、weight −20）、`plan
 
 混合门控（tilt<0.25 rad 连续 20 帧→站姿 `model_1499`，tilt>0.50 切回）在 4 个 reset seed × 64 env = 256 个随机全翻转倒姿上的结果：
 - `success=1.00`，`h=0.219 m`，`tilt≈0.45°`，四轮接触 `0.996–0.997`，`qe=0.025 rad`（4 个 seed 一致），轮速 `ws≈0.81 rad/s`，水平速度 `≈0.026 m/s`，`drift mean≈0.29 m`（0.26–0.31）/ `p95≈0.52 m`（0.47–0.60），0 摔。
-- 部署包 `deploy/cyberduck_standup_v1/`（zip `cyberduck_standup_v1.zip`）已更新为 v26 恢复策略：闭环 ONNX 验证 `h=0.219, tilt=0.53°, wheels=0.996, qe=0.025, ws=0.80, drift=0.28 m, p95=0.55`；4 个姿态视频 `logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4` 已用 v26 重渲染。残差仍是起身翻正阶段平均 ~0.29 m 的水平位移（站起后不动）。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_standup_v1/`（zip `cyberduck_standup_v1.zip`）已更新为 v26 恢复策略：闭环 ONNX 验证 `h=0.219, tilt=0.53°, wheels=0.996, qe=0.025, ws=0.80, drift=0.28 m, p95=0.55`；4 个姿态视频 `logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4` 已用 v26 重渲染。残差仍是起身翻正阶段平均 ~0.29 m 的水平位移（站起后不动）。
 
 ### 11.5–11.6 开发/训练文档与最终一键训练（2026-12-16）
 
@@ -1005,12 +1040,116 @@ v26 在 v25 基础上增强 `position_drift`（std 0.5、weight −20）、`plan
 
 ```bash
 UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab" \
-  uv run train --algo ppo --task cyberduck_standup_flat --sim mujoco
+  uv run train --algo ppo --task cyberduck_wheel_standup_flat --sim mujoco
 ```
 
-单策略 warmstart 4 seed 评估 `success=1.00, wheels≈0.96–0.98, qe≈0.035–0.075, drift≈0.26–0.29 m, falls=0`。SideStep 当前默认 `max_iterations=27000`，单命令 `uv run train --algo ppo --task cyberduck_side_step_flat --sim mujoco`。
+单策略 warmstart 4 seed 评估 `success=1.00, wheels≈0.96–0.98, qe≈0.035–0.075, drift≈0.26–0.29 m, falls=0`。SideStep 当前默认 `max_iterations=27000`，单命令 `uv run train --algo ppo --task cyberduck_wheel_side_step_flat --sim mujoco`。
 
-### 11.6 前滚任务（CyberDuckRollFlat）状态（2026-12-18 纠偏）
+### 11.6 前滚任务（CyberDuckWheelRollFlat）状态（2026-12-18 纠偏）
 
-旧 `deploy/cyberduck_roll_v1` 与 `logs/reference/cyberduck_roll_final.mp4` 对应的是“点头/蹭地 + 门控站姿”策略：真实躯干仅到 ~135°，从未越过 180° 倒立或完成一圈前滚；旧 `roll360=1.00` 来自累加器棘轮缺陷，已标记撤回，**不要用于部署或作为效果基准**。
-当前任务已改为严格矢状对齐的连续前滚指标（固定出生侧向轴投影角、离开矢状面即重置进度、`check_roll.py` 独立评估 `min_align/final_align`）。2026-12-18 已交付 **v6** 平滑版头顶支点连续前滚 `deploy/cyberduck_roll_v6/`（单 59→14 ONNX，120 步时间索引动作表，120 步后零动作保持 HOME）。闭环 4 seed/32 env 验证：头顶接触窗口 7 步/禁止躯干 0/低高度 0、`theta=362°`、`min_align=0.90`、`min_up_z=-1.00`、support=0.92、`h=0.219m`、四轮 1.00、pe=0.0002；相对 v5 最大单步动作跳变 8.84→2.88、起始跳变 6.0→1.56、动作二阶差分 RMS 0.720→0.266。视频 `videos/roll/cyberduck_roll_v6.mp4`，详见 `docs/cyberduck/cyberduck_roll_training_zh.md §23`。v4（前扑趴地）已 REJECTED。
+旧 `deploy/cyberduck-wheel/cyberduck_roll_v1` 与 `logs/reference/cyberduck_roll_final.mp4` 对应的是“点头/蹭地 + 门控站姿”策略：真实躯干仅到 ~135°，从未越过 180° 倒立或完成一圈前滚；旧 `roll360=1.00` 来自累加器棘轮缺陷，已标记撤回，**不要用于部署或作为效果基准**。
+当前任务已改为严格矢状对齐的连续前滚指标（固定出生侧向轴投影角、离开矢状面即重置进度、`check_roll.py` 独立评估 `min_align/final_align`）。2026-12-18 已交付 **v6** 平滑版头顶支点连续前滚 `deploy/cyberduck-wheel/cyberduck_roll_v6/`（单 59→14 ONNX，120 步时间索引动作表，120 步后零动作保持 HOME）。闭环 4 seed/32 env 验证：头顶接触窗口 7 步/禁止躯干 0/低高度 0、`theta=362°`、`min_align=0.90`、`min_up_z=-1.00`、support=0.92、`h=0.219m`、四轮 1.00、pe=0.0002；相对 v5 最大单步动作跳变 8.84→2.88、起始跳变 6.0→1.56、动作二阶差分 RMS 0.720→0.266。视频 `videos/roll/cyberduck_roll_v6.mp4`，详见 `docs/cyberduck/cyberduck_roll_training_zh.md §23`。v4（前扑趴地）已 REJECTED。
+
+## 13. CyberDuck Leg（足式型号）资产入库（2026-12-23）
+
+同源的另一个二次开发样机：与 Wheel **共用躯干、头部和 5 DoF 腿拓扑**，只把末端从
+"同步带滚轮"换成"楔形足垫"。资产入库完成、MJCF 经 MuJoCo 编译与静立验证，
+**尚未注册任务、尚未训练**（动作/观测契约见 §13.4，供后续建任务时使用）。
+
+### 13.1 资产登记
+
+```text
+src/unilab/assets/robots/cyberduck-leg/
+├── cyberduck-leg.xml   # 机器人 MJCF
+├── scene_flat.xml      # 场景片段：地板 + 4 个足/身体接触传感器 + stand keyframe
+├── source.urdf         # SolidWorks 导出 URDF（审计与追溯用）
+├── source.csv          # SolidWorks 导出 CSV（质量/惯量/限位原始值）
+└── assets/*.STL        # 16 个网格，26 MB，不进 git（见 .gitignore）
+```
+
+参考动作资产同样按型号分目录：`src/unilab/assets/motions/cyberduck-wheel/`
+（`roulade_*.npz` + `videos/`，这些数据来自含 roller 刚体的轮式模型，所以归
+Wheel；2026-12-23 由 `motions/cyberduck/` 改名）。**Leg 目前没有参考动作目录**——
+它的腿是 5 关节位置链、没有 roller，Wheel 的 roulade 轨迹不能直接复用。
+
+与 Wheel 的差别：**没有 roller 关节、没有同步带 `<equality>`、没有速度伺服**；
+16 个 link（Wheel 20 个，多出的 4 个是两个前滚轮 + 两个后滚轮）、15 个执行器
+（每腿 5 位置伺服 + 头 4 + mouth）。
+
+### 13.2 从 URDF 到 UniLab MJCF 改了什么
+
+源包 `/home/sunteng/xiaoq/CyberDuck_Leg`（ROS `package.xml` + catkin `CMakeLists.txt`）
+里的 `xml/CyberDuck_Leg.xml` 只能看，不能训练：**没有 actuator、没有 sensor、
+没有 keyframe、没有 `<option>` 求解器设置、出生高度 z=0.167 会让脚掌穿地 4.3 cm**，
+且碰撞体有 6 个 link 直接拿 mesh 当碰撞（其中足垫和头部是 10 万面级的高模）。
+入库版本按与 Wheel 相同的规范重建：
+
+| 项目 | 源包 | 入库版本 | 原因 |
+|---|---|---|---|
+| 碰撞几何 | 6 个 link 用整块 mesh | base 10 个 box/capsule（沿用 URDF collision）、hip/小腿用 capsule、头用 sphere/box、**足底用 80×50×6 mm box 足垫** | mesh-mesh 碰撞在千级 env 下又慢又不稳 |
+| 小腿碰撞 | 整块 mesh | **两根 capsule 沿叉形小腿的两根侧板** | 单根 capsule 会包住踝关节，静立时小腿本体直接触地（实测 `floor × r_calf_geom` 每帧接触） |
+| 足底 | mesh（球面穹顶） | 平面 box 足垫，底面 z=-0.0410 | CAD 足底是**穹顶**：最低面跨 -0.0351..-0.0410、绕 x 有 2.6° 横滚；平面近似保证不穿地（该 2.6° 穹顶是已知近似） |
+| mouth | mesh 碰撞 | **无碰撞** | 嘴在 head_yaw 球内，加碰撞会让静止姿态出现 `head_yaw_geom × mouth_geom` 自碰撞（穿透 2.2 cm） |
+| 执行器 | 无 | 15 个 `position`（腿 kp=25/kv=0.4、头 kp=10/kv=0.2） | 每腿 5 个位置伺服，ankle 也是位置伺服 |
+| 关节动力学 | 仅 `damping=0.02` | `armature=0.01, damping=0.05, frictionloss=0.02` | 与 Wheel 一致，实机舵机的惯量/摩擦抓手 |
+| 惯量朝向 | MJCF 导出的 `diaginertia` 与 URDF 特征值不符（base 差 4.8e-5、head_roll 差 2.8e-5） | **按 URDF 惯性张量重新做特征分解**写入 `diaginertia + quat` | 源包的 quat 是导出器猜的，不是 URDF 张量的特征向量 |
+| 传感器 | 无 | `gyro / accelerometer / local_linvel / upvector`（`imu` site 在 base_link） | 与 Wheel 同一套观测绑定 |
+| 求解器 | 无 | `implicitfast, timestep 0.002, cone=elliptic, impratio=10` | 3.1 kg + 8 cm 足垫，2 ms 步长 |
+
+**URDF 审计结论**（`source.urdf` / `source.csv` / 入库 MJCF 三方比对）：
+
+- 16 个 link 总质量 **3.1041 kg**（Wheel 3.4233 kg；差 0.32 kg 来自滚轮/同步带机构）；
+- 所有惯量矩阵正定且满足三角不等式；入库 `diaginertia` 与 URDF 特征值误差 < 1e-11；
+- 关节原点、轴向、parent-child 拓扑与 URDF 完全一致；
+- **关节限位与 Wheel 不同**（这版腿的行程更大）：
+  `hip_yaw` 右侧 [-0.593, +1.861] / 左侧 [-1.861, +0.922]（Wheel 是 ±0.436），
+  `hip_roll` [-0.342, +0.827] / [-0.827, +0.342]，`hip_pitch` [-3.915, +1.944]，
+  `calf` ±1.991，`ankle` [-1.429, +1.733]，`neck_pitch` [-1.571, +1.815]，
+  `head_pitch` ±1.920，`head_roll` ±0.436，`mouth` [0, 0.23]；
+- 左右 `hip_yaw` / `hip_roll` 限位**互为镜像但符号不对称**（与 Wheel 相同的坑），
+  写对称动作/奖励时必须显式给左侧取负；
+- **静立姿态**：全零关节 → 足垫底面 z=-0.0410、base z=0.2080；入库 spawn z=0.2120
+  （4 mm 余量）。静置 3 s 后 base z=0.2114、倾角 0.29°、只有 4 个足垫接触点；
+- 整机 CoM=(-0.0009, -0.0010, 0.1898)，支撑多边形 x∈[-0.0287, +0.0513]、
+  y∈[±0.1054]：**CoM 在支撑内**，但余量同样不对称——后 2.8 cm、前 5.2 cm、侧 10.4 cm，
+  所以站立类任务最容易向后坐倒；
+- 慢速下蹲（hip_pitch=calf 反向 0→1.6 rad）保持四足着地、倾角 <3°，
+  说明足垫几何和踝伺服构型可用；开环大幅抬腿（无闭环平衡）会翻，与 Wheel 的结论一致。
+
+### 13.3 场景片段
+
+`scene_flat.xml` 提供地板、`stand` keyframe（全零关节，qpos 22 维：7 free + 10 腿
++ 4 头，ctrl 15 维）与接触传感器：
+
+- 站立信号：`l_foot_contact` / `r_foot_contact`（found），训练专用力通道
+  `l_foot_force` / `r_foot_force`；
+- 身体触地（跌倒检测/自启用）：`base_contact_0/1/6/8`、`l/r_calf_contact`、
+  `l/r_hip_pitch_contact`、`neck_contact`、`head_contact`。
+
+### 13.4 建议的观测/动作契约（建任务时用，当前未实现）
+
+Leg 是**纯足式**，没有 Wheel 的"踝角无界"问题，所以 ankle 角必须进观测：
+
+| 项 | Wheel（已实现） | Leg（建议） |
+|---|---|---|
+| 动作 | 12 位置 + 2 轮速 = **14** | 14 个位置关节（每腿 5，含 ankle）+ mouth 保留在模型里但不进动作 = **14** |
+| 动作解码 | `q = default + 0.5a`（12 个），`ω = 20a`（2 个轮） | 全部 `q = default + 0.5a` |
+| 策略观测 | angvel(3)+gravity(3)+joint_pos(**12**)+joint_vel(14)+last_action(14)+twist(3)+head(4)+body(6) = **59** | angvel(3)+gravity(3)+joint_pos(**14**，含 ankle)+joint_vel(14)+last_action(14)+twist(3)+head(4)+body(6) = **61** |
+| critic 观测 | 62 | **64** |
+
+注意**动作维度虽然同为 14，含义完全不同**（Wheel 最后 2 维是轮速、Leg 是踝角），
+所以两边的 checkpoint 与 ONNX **不能互换**，`deploy/` 下现有包全部属于 Wheel。
+
+### 13.5 验证命令
+
+```bash
+# 编译 + 静立检查（需 mujoco extra）
+uv run python - <<'PY'
+import mujoco, numpy as np
+m = mujoco.MjModel.from_xml_path("src/unilab/assets/robots/cyberduck-leg/scene_flat.xml")
+d = mujoco.MjData(m); mujoco.mj_resetDataKeyframe(m, d, m.key("stand").id)
+for _ in range(1500): mujoco.mj_step(m, d)
+print("mass", m.body_mass.sum(), "base z", d.qpos[2], "contacts", d.ncon)
+PY
+# 期望：mass 3.10407797，base z≈0.2114，contacts 4（全部是 floor × *_foot_geom）
+```

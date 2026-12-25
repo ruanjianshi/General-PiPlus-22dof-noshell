@@ -7,8 +7,9 @@ It keeps UniLab's contract-driven, manager-based RL runtime and adds the local
 robot tasks, assets, algorithms, deployment packages, tests, and documentation
 used in this project:
 
-- **CyberDuck V2** locomotion / skill tasks (stand, drive, side-step, stand-up,
-  forward roll) with PPO training and ONNX deployment packages;
+- **CyberDuck** duck-biped family: `cyberduck-wheel` locomotion / skill tasks
+  (stand, drive, side-step, stand-up, forward roll) with PPO training and ONNX
+  deployment packages, plus the asset-only `cyberduck-leg` footed variant;
 - **HighTorque Mini Pi Plus (pi_plus)** 22-DOF humanoid asset and 117-clip
   reference-motion library;
 - **SuperMimic** (`PiPlusSuperMimic`) world-model-guided imitation training,
@@ -23,35 +24,48 @@ All local deployment packages include preview videos under `deploy/`.
 | Path | Contents |
 |---|---|
 | `src/unilab/` | UniLab runtime, RL stack, Manager-based task implementations |
-| `src/unilab/tasks/locomotion/cyberduck/` | CyberDuck V2 task terms, roll/reference/symmetry helpers |
+| `src/unilab/tasks/locomotion/cyberduck_wheel/` | CyberDuck task terms, roll/reference/symmetry helpers |
 | `src/unilab/tasks/supermimic/` | Vendored SuperMimic models, learner, evaluation, and rendering |
 | `src/unilab/tasks/UFO/` | UFO shared core and `algorithms/{fb_cpr_aux,tech,ibfm,pbfm}.py` |
-| `src/unilab/assets/robots/` | CyberDuck and pi_plus robot XML/URDF assets (large meshes are local, gitignored) |
-| `src/unilab/assets/motions/pi_plus/` | 117-clip pi_plus reference-motion manifest (CSV/NPZ are local, gitignored) |
+| `src/unilab/assets/robots/` | CyberDuck (`cyberduck-wheel`, `cyberduck-leg`) and pi_plus robot XML/URDF assets (large meshes are local, gitignored) |
+| `src/unilab/assets/motions/` | Reference motions: 117-clip `pi_plus` manifest plus `cyberduck-wheel` roulade clips (bulk data is local, gitignored) |
 | `src/unilab/conf/ppo/task/cyberduck_*` | CyberDuck Hydra task configs |
 | `src/unilab/conf/supermimic/` | SuperMimic algorithm and `pi_plus_supermimic` task configs |
 | `src/unilab/conf/ufo/` | UFO algorithm and `pi_plus_ufo` task configs |
 | `src/unilab/scripts/` | `train_supermimic.py`, `train_ufo.py`, and base UniLab entrypoints |
 | `scripts/` | Motion conversion and CyberDuck warmstart tools |
-| `deploy/` | Self-contained CyberDuck deployment packages with contracts and preview videos |
+| `deploy/` | CyberDuck deployment packages by variant (`cyberduck-wheel/`, `cyberduck-leg/`), each with contracts and preview videos |
 | `docs/` | Topical Markdown docs (`guides/`, `pi_plus/`, `cyberduck/`, `research/`) and Sphinx site |
 | `tests/` | Task, environment, asset, and boundary tests |
 
 ## Tasks and model additions
 
-### CyberDuck V2
+### CyberDuck
 
-CyberDuck is the lab's duck biped platform with belt-coupled ankle roller
-wheels. Registered tasks:
+CyberDuck is the lab's duck biped platform, re-developed from the open
+MicroDuck. Two variants share the torso, head and 5-DoF leg topology but have
+separate assets and separate policy contracts:
 
-- `CyberDuckStandFlat`
-- `CyberDuckDriveFlat`
-- `CyberDuckSideStepFlat`
-- `CyberDuckStandUpFlat`
-- `CyberDuckRollFlat`
+| Variant | Asset | End effector |
+|---|---|---|
+| `cyberduck-wheel` | `src/unilab/assets/robots/cyberduck-wheel/` | belt-coupled ankle roller wheels (velocity servo) |
+| `cyberduck-leg` | `src/unilab/assets/robots/cyberduck-leg/` | wedge foot pad (position servo) |
+
+Registered tasks all run on **`cyberduck-wheel`**:
+
+- `CyberDuckWheelStandFlat`
+- `CyberDuckWheelDriveFlat`
+- `CyberDuckWheelSideStepFlat`
+- `CyberDuckWheelStandUpFlat`
+- `CyberDuckWheelRollFlat`
+
+`cyberduck-leg` is asset-only for now: the MJCF and scene fragment compile and
+hold a static stance, but no task is registered and no policy is trained. Its
+suggested observation/action contract (61/64 obs, 14 position actions) is in
+§13.4 of the doc below.
 
 Training uses PPO through the standard UniLab CLI (for example
-`uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco`). The
+`uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco`). The
 task contract, reward design, training history, and rollout limits are
 documented in [docs/cyberduck/cyberduck_tasks_zh.md](docs/cyberduck/cyberduck_tasks_zh.md)
 and the per-task training records under [docs/cyberduck/](docs/cyberduck/).
@@ -115,15 +129,17 @@ limitations.
 
 ## Deployment previews
 
-Each directory under `deploy/` contains the exported policy (`policy.onnx`,
-weights, runner, `contract.json`, `README.md`) and a `preview.mp4` showing the
-behavior:
+Deployment packages are grouped by robot variant under `deploy/`:
+`deploy/cyberduck-wheel/` (all delivered skills) and, reserved for the footed
+variant, `deploy/cyberduck-leg/` (none yet). Each package contains the exported
+policy (`policy.onnx`, weights, runner, `contract.json`, `README.md`) and a
+`preview.mp4` showing the behavior:
 
-- Forward roll: `cyberduck_roll_policy_v1`, `cyberduck_roll_ppo_single`,
+- Forward roll (`deploy/cyberduck-wheel/`): `cyberduck_roll_policy_v1`, `cyberduck_roll_ppo_single`,
   `cyberduck_roll_ppo_v1/v2/v3`, `cyberduck_roll_v1`–`v6` (recommended: `v6`)
-- Side-step: `cyberduck_side_step_v1`–`v6` (recommended: `v6`, with front and
+- Side-step (`deploy/cyberduck-wheel/`): `cyberduck_side_step_v1`–`v6` (recommended: `v6`, with front and
   3/4 views)
-- Stand-up: `cyberduck_standup_v1` (four fall orientations)
+- Stand-up (`deploy/cyberduck-wheel/`): `cyberduck_standup_v1` (four fall orientations)
 
 Full index with direct video links: [deploy/README.md](deploy/README.md).
 Note that nominal MuJoCo validation is not hardware validation; read each
@@ -151,7 +167,7 @@ uv run python -m pytest tests/tasks/test_ufo_pi_plus.py -q
 uv run python -m pytest tests/tasks/test_supermimic_pi_plus.py -q
 
 # CyberDuck task config and runtime tests
-uv run python -m pytest tests/envs/locomotion/cyberduck/ -q
+uv run python -m pytest tests/envs/locomotion/cyberduck_wheel/ -q
 ```
 
 Some tests require local robot assets and converted motion files; they skip

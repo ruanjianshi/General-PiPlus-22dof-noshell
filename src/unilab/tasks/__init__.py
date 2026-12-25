@@ -8,7 +8,7 @@ does not depend on package discovery or import order.
 __unilab_registry_modules__ = (
     "unilab.tasks.locomotion.go2",
     "unilab.tasks.locomotion.g1",
-    "unilab.tasks.locomotion.cyberduck",
+    "unilab.tasks.locomotion.cyberduck_wheel",
     "unilab.tasks.motion_tracking.g1",
     "unilab.tasks.supermimic.registry",
     "unilab.tasks.UFO.registry",

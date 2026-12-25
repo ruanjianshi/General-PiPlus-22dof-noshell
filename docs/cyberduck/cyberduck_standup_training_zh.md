@@ -1,24 +1,24 @@
 # CyberDuck 跌倒自启（StandUp）开发与训练记录
 
-本文详细记录 `CyberDuckStandUpFlat` 是怎么开发、迭代和训练出来的，包括失败分支、关键问题、最终一次性训练方案、评估方法和已知限制。
-相关任务总览见 `docs/cyberduck/cyberduck_tasks_zh.md` §11；部署契约见 `deploy/cyberduck_standup_v1/README.md`。
+本文详细记录 `CyberDuckWheelStandUpFlat` 是怎么开发、迭代和训练出来的，包括失败分支、关键问题、最终一次性训练方案、评估方法和已知限制。
+相关任务总览见 `docs/cyberduck/cyberduck_tasks_zh.md` §11；部署契约见 `deploy/cyberduck-wheel/cyberduck_standup_v1/README.md`。
 
 ---
 
 ## 1. 任务定义与契约
 
-- 机器人：CyberDuck V2（MicroDuck 二次开发，3.4 kg，双轮腿 + 头部 4 伺服）。
+- 机器人：CyberDuck Wheel（MicroDuck 二次开发，3.4 kg，双轮腿 + 头部 4 伺服）。
 - 任务：从任意倒地姿态（roll/pitch/yaw 全翻转、关节随机偏移 ±0.30 rad）起身并恢复到 **drive/stand 同款的四轮 HOME 站姿**。
 - 成功标准：四轮 roller 全部贴地（wheels≈1）、高度≈0.2196 m、身体倾角≈0、`head_roll` 不歪、12 个非轮关节接近 HOME（`qe` 小）、轮速低且不持续空转、站立后水平速度≈0、整体 xy 位移尽量小、0 摔。
 - 动作（官方 14 维）：
   - 12 个关节位置 + 2 个踝轮速度：`[l_hip_yaw, l_hip_roll, l_hip_pitch, l_calf, neck_pitch, head_pitch, head_yaw, head_roll, r_hip_yaw, r_hip_roll, r_hip_pitch, r_calf] + [l_ankle, r_ankle]`；
   - 关节位置 `q_target = HOME + 0.5·a`，轮速 `ω_target = 20·a`（目标限幅 ±10 rad/s）；`head_roll_joint` 目标每拍强制写回 HOME 0（见 §4.2），但观测 `last_action` 仍回填原始动作 `a[7]`。
-- 观测：policy 59 维 / critic 62 维，继承 `CyberDuckStandFlat` 契约。
+- 观测：policy 59 维 / critic 62 维，继承 `CyberDuckWheelStandFlat` 契约。
 - Episode：10 s（500 控制步，50 Hz 控制），终止项 `bad_orientation=null`、`root_height=null`，只有超时终止（倒姿是初始条件）。
 - 仿真/训练：MuJoCo，PPO（rsl_rl 集成），512 env；单 iter = 512 env × 24 steps。
 
 ### 1.1 最终配置的主要参数
-`src/unilab/conf/ppo/task/cyberduck_standup_flat/base.yaml`：
+`src/unilab/conf/ppo/task/cyberduck_wheel_standup_flat/base.yaml`：
 
 | 参数 | 值 |
 |---|---|
@@ -35,7 +35,7 @@
 
 ## 2. 环境与动作/奖励组件（开发改动）
 
-所有自定义项在 `src/unilab/tasks/locomotion/cyberduck/manager_terms.py`：
+所有自定义项在 `src/unilab/tasks/locomotion/cyberduck_wheel/manager_terms.py`：
 
 | 组件 | 作用 |
 |---|---|
@@ -115,14 +115,14 @@
 ## 4. 最终单策略方案（如何得到一键训练起点）
 
 ### 4.1 中间桥梁：恢复策略 + 站姿策略 + 倾角门控（混合教师）
-- 恢复策略 v26 `logs/rsl_rl_ppo/CyberDuckStandUpFlat/2026-12-16_05-34-06_mujoco/model_18000.pt` 负责起身；
-- 站姿策略 `logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_stand_s03/model_1499.pt`（来自 `CyberDuckStandFlat` model_1499）负责四轮 HOME；
+- 恢复策略 v26 `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/2026-12-16_05-34-06_mujoco/model_18000.pt` 负责起身；
+- 站姿策略 `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_stand_s03/model_1499.pt`（来自 `CyberDuckWheelStandFlat` model_1499）负责四轮 HOME；
 - 门控：由 obs 重力方向 `g=obs[3:6]` 计算 `tilt=acos(clamp(-g_z/||g||,-1,1))`，`tilt<0.25 rad 连续 20 帧` 切站姿，`tilt>0.50 rad` 切回恢复。
 - 混合教师 4 reset seed × 64 env = 256 个随机全翻转倒姿结果：`success=1.00, h=0.219 m, tilt≈0.45°, wheels≈0.996–0.997, qe=0.025 rad, ws≈0.81, vxy≈0.026, drift mean≈0.29 m (p95≈0.52), falls=0`。
-- 视频：`logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4`；部署包 `deploy/cyberduck_standup_v1/`（单 ONNX 含 mode/streak 门控，输入 `obs[1,59],mode,streak`，输出 `actions[1,14],next_mode,next_streak`）。
+- 视频：`logs/reference/cyberduck_standup_hybrid_{prone,supine,sideL,sideR}.mp4`；部署包 `deploy/cyberduck-wheel/cyberduck_standup_v1/`（单 ONNX 含 mode/streak 门控，输入 `obs[1,59],mode,streak`，输出 `actions[1,14],next_mode,next_streak`）。
 
 ### 4.2 蒸馏成单 14 维策略（最终任务 warmstart）
-目的：去掉运行时门控/额外策略/打包步骤，让 `CyberDuckStandUpFlat` 用普通单 MLP 14 维策略一次训练即可。
+目的：去掉运行时门控/额外策略/打包步骤，让 `CyberDuckWheelStandUpFlat` 用普通单 MLP 14 维策略一次训练即可。
 
 蒸馏做法（离线脚本，结果保存在 warmstart）：
 1. **教师数据**：用混合教师（v26 恢复 + 站姿 + 门控）在 MuJoCo 跑 4 个 seed × 32 env × 495 步 = **63,360** 条 `(obs59, raw_action14)`；动作保留教师原始 14 维输出（含被环境动作项覆盖的 head_roll 原始值，保证 `last_action` 观测一致）。
@@ -138,7 +138,7 @@
 
    （BC 结果受 DAgger 数据分布影响会波动，r3 变差；保留各轮 checkpoint，选 r2。）
 4. **warmstart 打包**：取 `bc_r2.pt` 权重写入 PPO checkpoint 模板（保留 critic/logger/env 状态，`iter=0`，`std_param` 设为 0.08，optimizer 一阶/二阶矩清零，lr group 设为 3e-5，`obs_normalizer` 各量 reshape 为 `(1,59)`、`count` 为标量以通过 rsl_rl strict load），保存为：
-   `logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_single_hybrid/model_0.pt`。
+   `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_single_hybrid/model_0.pt`。
 
 单策略 warmstart 4 seed × 64 env 评估：
 | seed | success | stand | h | tilt | wheels | qe | ws | vxy | drift mean | p95 | falls |
@@ -156,10 +156,10 @@
 ```bash
 cd "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab"
 export UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab"
-uv run train --algo ppo --task cyberduck_standup_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_standup_flat --sim mujoco
 ```
 - 当前默认：`load_run=warmstart_single_hybrid/model_0.pt`，`max_iterations=2000`，`num_envs=512`，`save_interval=500`，`learning_rate=3.0e-5`，`init_std=0.08`，`entropy_coef=1.0e-3`；预计 ~35 分钟（~1s/iter）。
-- 训练输出目录：`logs/rsl_rl_ppo/CyberDuckStandUpFlat/<时间戳>_mujoco/`，checkpoint `model_500.pt / model_1000.pt / model_1500.pt / model_2000.pt`。
+- 训练输出目录：`logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/<时间戳>_mujoco/`，checkpoint `model_500.pt / model_1000.pt / model_1500.pt / model_2000.pt`。
 - 跳过训练后自动 play：加 `training.no_play=true`。
 - 若想多跑：`... algo.max_iterations=...`；建议看 checkpoint 评估选最佳，不要盲取最后。
 
@@ -169,10 +169,10 @@ uv run train --algo ppo --task cyberduck_standup_flat --sim mujoco
 ### 5.3 复现依赖文件
 | 文件 | 作用 |
 |---|---|
-| `logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_single_hybrid/model_0.pt` | 单策略 warmstart（必需；由 `bc_r2.pt` 改写 iter=0、σ=0.08） |
-| `logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_single_hybrid/bc_r0..r3.pt` | 蒸馏各轮备份（可选） |
-| `logs/rsl_rl_ppo/CyberDuckStandUpFlat/2026-12-16_05-34-06_mujoco/model_18000.pt` | 混合教师中的恢复策略 v26（蒸馏来源） |
-| `logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_stand_s03/model_1499.pt` | 混合教师中的站姿策略（蒸馏来源） |
+| `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_single_hybrid/model_0.pt` | 单策略 warmstart（必需；由 `bc_r2.pt` 改写 iter=0、σ=0.08） |
+| `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_single_hybrid/bc_r0..r3.pt` | 蒸馏各轮备份（可选） |
+| `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/2026-12-16_05-34-06_mujoco/model_18000.pt` | 混合教师中的恢复策略 v26（蒸馏来源） |
+| `logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_stand_s03/model_1499.pt` | 混合教师中的站姿策略（蒸馏来源） |
 
 ---
 

@@ -35,7 +35,7 @@ action = early(obs)  if step_est < 32
 - final h ≈ 0.217 m，up_z = 1.00，四轮接触 = 1.00，pose MSE ≈ 2e-4
 
 ## 部署包
-- `deploy/cyberduck_roll_ppo_v3/`
+- `deploy/cyberduck-wheel/cyberduck_roll_ppo_v3/`
   - `policy.onnx` + `policy.onnx.data`：单输入单输出 ONNX（内部相位门控）
   - `policy_ppo.pt`：三分支权重 bundle
   - `cyberduck_roll_policy.py`：59 维 obs 构造与 runner
@@ -50,7 +50,7 @@ action = early(obs)  if step_est < 32
 - 10,000 iterations，512 envs × 24 steps，PPO fixed lr，gamma=0/lam=0，value_coef=1，entropy=0.002
 - 奖励：`CyberDuckRollHybridTeacherAnchorReward`（权重 200，按 hat phase 选择三分支冻结 PPO 教师动作，返回 -RMS(action_error)）+ `roulade_post_completion_action`（权重 -100）
 - handoff 快照混合 0.5，nominal 模式（关闭 DR/观测噪声/动作延迟）
-- 训练日志与评估由 `logs/rsl_rl_ppo/CyberDuckRollFlat/` 与 `/tmp/cyberduck_eval/` 下的 watcher 记录；如该单 MLP 达标，将以它替换部署包中的门控模型。
+- 训练日志与评估由 `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/` 与 `/tmp/cyberduck_eval/` 下的 watcher 记录；如该单 MLP 达标，将以它替换部署包中的门控模型。
 
 ## 单 MLP 长训阶段诊断（2026-12-19）
 对宽单 MLP（59→1024→512→256→14，从 PPO v2 扩宽初始化）做了多组 PPO 续训试验：
@@ -63,16 +63,16 @@ action = early(obs)  if step_est < 32
 - 因此目前**唯一完整通过严格前滚 + 四轮 HOME 恢复验证的部署模型仍是 v3 相位门控 PPO 模型**；单 MLP 长训尚未收敛到可交付状态，中间 checkpoint 未作为最终模型替换部署包。
 
 ## 配置恢复
-训练实验临时修改的 `src/unilab/conf/ppo/task/cyberduck_roll_flat/base.yaml` 已恢复为 clean 配置，`tests/envs/locomotion/cyberduck/test_roll_cfg.py` 通过（3 passed, 1 deselected）。
+训练实验临时修改的 `src/unilab/conf/ppo/task/cyberduck_wheel_roll_flat/base.yaml` 已恢复为 clean 配置，`tests/envs/locomotion/cyberduck_wheel/test_roll_cfg.py` 通过（3 passed, 1 deselected）。
 
 ## 单 MLP 突破：residual-block PPO（2026-12-19 18:16 run）
 最终采用训练策略调整解决了单 MLP 的共享隐层干扰问题：
 - 在 widen 后的单 MLP `[1024,512,256]` 中，**冻结原 PPO v2 子网络的旧隐层/旧输出块**（逐元素保持不变），初始前向与 v2 完全一致；
 - 只训练新增 residual blocks；这使恢复阶段梯度不能破坏 v2 翻滚特征通路；
 - PPO 仍在环境内通过 `CyberDuckRollHybridTeacherAnchorReward`（weight 200）与 `roulade_post_completion_action`（weight -100）训练，非监督蒸馏。
-- 训练任务：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_18-16-49_mujoco/`，日志 `/tmp/cyberduck_eval/ppo_mixed_stage109b_residual.log`，10,000 iterations 长跑进行中。
+- 训练任务：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_18-16-49_mujoco/`，日志 `/tmp/cyberduck_eval/ppo_mixed_stage109b_residual.log`，10,000 iterations 长跑进行中。
 
-单 MLP 10,000 iter 长训已完成；最终选用 `model_9999.pt`（部署包 `deploy/cyberduck_roll_ppo_single/`）。首个完整通过验证的 checkpoint 为 `model_1150.pt`，最终 `model_9999` 指标：
+单 MLP 10,000 iter 长训已完成；最终选用 `model_9999.pt`（部署包 `deploy/cyberduck-wheel/cyberduck_roll_ppo_single/`）。首个完整通过验证的 checkpoint 为 `model_1150.pt`，最终 `model_9999` 指标：
 - 严格前滚 seeds1/2/3：`ok=1.00`, `maxth=383°`, `align=0.95`, `forb=0`, `low=0`
 - final 四轮 HOME：`h=0.217 m`, `upz=1.00`, `wheels=1.00`, `pose MSE=0.0002`
 - 矢状面：`max_lat_tilt=7.5°`, `max_yaw_err=16.2°`, `max_lat_disp=0.042 m`

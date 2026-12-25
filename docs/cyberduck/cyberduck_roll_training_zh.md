@@ -5,9 +5,9 @@
 roulade 段落，attempt 3 / run 5），移植到 UniLab Manager runtime 与 CyberDuck
 V2 的共享 59/62 观测 + 14 维动作契约。
 
-> 任务名：`CyberDuckRollFlat`；配置：`src/unilab/conf/ppo/task/cyberduck_roll_flat/`；
-> 任务项：`src/unilab/tasks/locomotion/cyberduck/roll_terms.py`；
-> 测试：`tests/envs/locomotion/cyberduck/test_roll_cfg.py`。
+> 任务名：`CyberDuckWheelRollFlat`；配置：`src/unilab/conf/ppo/task/cyberduck_wheel_roll_flat/`；
+> 任务项：`src/unilab/tasks/locomotion/cyberduck_wheel/roll_terms.py`；
+> 测试：`tests/envs/locomotion/cyberduck_wheel/test_roll_cfg.py`。
 
 ## 1. 目标
 
@@ -51,7 +51,7 @@ MicroDuck 的设计要点：
 
 ## 3. CyberDuck 适配
 
-CyberDuck V2 与 MicroDuck 尺寸/重量/接口不同，适配如下：
+CyberDuck Wheel 与 MicroDuck 尺寸/重量/接口不同，适配如下：
 
 1. **接口保持不变**：14 维动作 = 12 关节位置（含头颈 4 关节，允许低头/收下巴）
    + 2 踝轮速度；观测 59/62 不变；动作尺度 0.5/20 与动作延迟沿用 CyberDuck 共享契约。
@@ -67,7 +67,7 @@ CyberDuck V2 与 MicroDuck 尺寸/重量/接口不同，适配如下：
    - tuck 覆盖：`l/r_hip_pitch 1.45`、`l/r_calf -1.40`、`neck_pitch -0.6`、
      `head_pitch 1.1`（使中段姿态头/腿收拢，头部平顶在 90°–225° 朝下，便于 head latch）；
    - 初始化 `accum=max_accum=paid=spawn_pitch`（站立 0）、`head_latch=is_mid`。
-4. **头部平顶判定**：`cyberduck.xml` 的 `head_roll_geom` 是无旋转 box，局部 +z 即
+4. **头部平顶判定**：`cyberduck-wheel.xml` 的 `head_roll_geom` 是无旋转 box，局部 +z 即
    平顶法向；`_head_top_down` 用 `head_roll_link` 四元数计算其世界 z 分量 < -0.3。
 5. **支撑/头部接触传感器**：`scene_flat.xml` 原有 roller/calf/base_0/head 接触传感器
    基础上，为其余 body 碰撞 geom 增加 `base_contact_1`、髂部/髋部/neck/head_pitch/
@@ -89,7 +89,7 @@ CyberDuck V2 与 MicroDuck 尺寸/重量/接口不同，适配如下：
 ```bash
 cd "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab"
 export UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab"
-uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco
 ```
 
 - 默认：`num_envs=512`、`max_iterations=10000`、`save_interval=250`、`init_std=1.0`、
@@ -97,7 +97,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   `1 s/iter`，完整 10000 iter 约 3 小时。
 - 跳过自动 play：追加 `training.no_play=true`；想多跑/少跑：
   `algo.max_iterations=<N>`。
-- 训练输出：`logs/rsl_rl_ppo/CyberDuckRollFlat/<时间戳>_mujoco/`，每 250 iter 保存
+- 训练输出：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/<时间戳>_mujoco/`，每 250 iter 保存
   `model_*.pt`。建议按 `accum/max_accum > 2π`、head latch 比例、落地站姿（高度/直立/
   四轮）与落点漂移评估保存点，不要只看最后 checkpoint。
 
@@ -124,7 +124,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 6. **从第一轮 `model_3750` 热启动**（干净拷贝 `warmstart_roll_v2_s025/model_0.pt`，iter=0、σ=0.25、Adam 矩清零），跑 6000 iter。
 
 ### 6.3 第二轮运行
-- run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-16_22-55-25_mujoco`（512 env / 6000 iter / lr 5e-4）。
+- run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-16_22-55-25_mujoco`（512 env / 6000 iter / lr 5e-4）。
 - 训练监控评估见 `/tmp/cyberduck_eval/roll_v2_watch.log`；后续按保存点更新。
 
 ## 7. 第三轮迭代（2026-12-16 23:26，朝 08:00 目标）
@@ -144,7 +144,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 从旧 `model_3750` 的干净拷贝热启动：`warmstart_roll_v3_s025/model_0.pt`（iter=0、env step_counter=0、σ=0.25、Adam 矩清零、lr 5e-4），`max_iterations=12000`、episode 6 s。
 
 ### 7.3 运行与监控
-- run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-16_23-26-52_mujoco`；
+- run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-16_23-26-52_mujoco`；
 - 监控：`/tmp/cyberduck_eval/roll_v3_watch.log`（每 250 iter 保存并自动评估）；
 - 8:00 前按 checkpoint 决定是否继续/切换从头训练、调整奖励，并渲染合格前滚视频与帧。
 
@@ -153,7 +153,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 第三轮从旧 `model_3750` 热启动在新姿态进度/对齐惩罚下 750 iter 仍只有 `accum_max=40–64°`、靠低姿态滑行，未恢复前滚；及时停止，改为**从头训练**：
 - `load_run: "-1"`、`max_iterations: 20000`、`learning_rate: 1e-3`、`init_std: 1.0`、`entropy_coef: 0.01`，512 env，episode 6 s；
 - 保留第三轮 orientation-based 进度、alignment 惩罚/门控与加强后的落地奖励；
-- run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-16_23-43-51_mujoco`；监控 `/tmp/cyberduck_eval/roll_v4_watch.log`。
+- run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-16_23-43-51_mujoco`；监控 `/tmp/cyberduck_eval/roll_v4_watch.log`。
 
 ## 9. 第五轮：加入前倾桥接 spawn（2026-12-17 00:09）
 
@@ -162,21 +162,21 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - `standing_omega_range: [0.0, 1.5] rad/s`：给前倾 spawn 前向角动量；
 - `forward_vel_range: [0.0, 0.15] m/s`：给前倾 spawn 前向初速度；
 - 站立类前倾 spawn 的 `spawn_angle = clamp(pitch, 0)`（进度从当前倾角开始计），head_latch 仍为 False；midroll spawn（50–340°）保持原设定。
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_00-09-13_mujoco`（512 env / 20000 iter / lr 1e-3 / 从头）；监控 `/tmp/cyberduck_eval/roll_v5_watch.log`。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_00-09-13_mujoco`（512 env / 20000 iter / lr 1e-3 / 从头）；监控 `/tmp/cyberduck_eval/roll_v5_watch.log`。
 
 ## 10. 第六轮：前倾 spawn 同步收腿/收下巴（2026-12-17 00:30）
 
 第 5 轮前倾桥接 spawn 让站立策略能前倾到 ~80°，但 head latch=0、卡在脸朝下（HOME 头部姿态让 head top 不够朝下，且腿未收拢，重心过不去）。修复：
 - `CyberDuckRollReset` 对前倾类站立 spawn 按前倾角比例应用 tuck（`u = u_rand * clamp(pitch / standing_pitch_forward_max, 0, 1)`）：0° 仍为 HOME 直立，45° 倾角时与 midroll 一样收腿/收下巴（neck -0.6, head 1.1, hip_pitch 1.45, calf -1.40）；midroll spawn 保持全量随机 tuck。
 - 这样前倾 90° 时头部平顶朝下可触发 head latch，并减少重心前移阻力。
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_00-29-49_mujoco`（从头，512 env / 20000 iter / lr 1e-3 / 约 5.5 h）；监控 `/tmp/cyberduck_eval/roll_v6_watch.log`。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_00-29-49_mujoco`（从头，512 env / 20000 iter / lr 1e-3 / 约 5.5 h）；监控 `/tmp/cyberduck_eval/roll_v6_watch.log`。
 
 ## 11. 第七轮：加强前倾 spawn 的 tuck 与动量（2026-12-17 00:36）
 
 第 6 轮诊断：model_250 前倾时 tuck 系数只抽到 0.3 左右（tuck 不足），head 姿态未使头顶朝下，且很快滑到侧躺/头顶朝上，head_contact=0、accum≈57°。修复：
 - 增加 `standing_tuck_factor_range: [0.7, 1.0]`：前倾类 spawn 的 tuck 系数下限提高，前倾 50° 时头部/腿部接近完整 tuck；
 - `standing_pitch_forward_max` 45°→50°；`standing_omega_range` [0,1.5]→[0.3,2.0]；`forward_vel_range` [0,0.15]→[0.05,0.2]；
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_00-36-06_mujoco`（从头 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v7_watch.log`。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_00-36-06_mujoco`（从头 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v7_watch.log`。
 
 ## 12. 第八轮：前倾桥接逐步退火 + 评估改为真实直立起始（2026-12-17 00:38）
 
@@ -188,7 +188,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   - 6000 iter（144000 step）: pitch≤20°, omega 0–0.6, vel 0；
   - 9000 iter（216000 step）起: 前倾归零（回到 ±5° 直立 spawn / 无初速度）。
 - 训练前倾 spawn 仍使用强收腿 tuck（`standing_tuck_factor_range: [0.7,1.0]`）。
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_00-38-13_mujoco`（从头，512 env / 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v8_watch.log`。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_00-38-13_mujoco`（从头，512 env / 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v8_watch.log`。
 
 ## 13. 第九轮：后仰蓄力 spawn + 评估修正 back-lean（2026-12-17 00:57）
 
@@ -197,7 +197,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 站立类 spawn 的 `spawn_angle` 恒为 0（进度只计从 spawn 起的净前向旋转；后仰蓄力本身不得分）；
 - `standing_lean_ramp` 同步退火：0–3000 iter 前倾50°/后仰30°；3000–6000 35°/20°；6000–9000 20°/10°；9000 起 0°/0°（回到 ±5° 直立）；
 - `check_roll.py` 真实直立评估同时关闭 `standing_pitch_back_max`；
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_00-57-35_mujoco`（从头 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v9_watch.log`。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_00-57-35_mujoco`（从头 20000 iter / lr 1e-3）；监控 `/tmp/cyberduck_eval/roll_v9_watch.log`。
 
 ## 14. 第十轮：CEM 教师轨迹 → BC 策略 → 名义环境 PPO 精调（2026-12-17 01:54）
 
@@ -208,17 +208,17 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   - 重置为 0° 直立 HOME、`standing_tilt_max=0`、`roll_limit=0`、无 tuck/初速度、无 midroll spawn；
   - 关闭 DR（各 DR event 参数固定 neutral）与动作延迟（`delay_min_lag/max_lag=0`）——仅用于此阶段的策略精调，后续如需 sim2real 再逐步加回；
   - 保留 full 14-D 动作、59/62 obs、技能时钟、orientation-based 进度与落地奖励。
-- 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_01-54-26_mujoco`；监控 `/tmp/cyberduck_eval/roll_v10_watch.log`；后续按保存点评估，再决定是否加回 DR/随机 tilt 或继续训练。
+- 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_01-54-26_mujoco`；监控 `/tmp/cyberduck_eval/roll_v10_watch.log`；后续按保存点评估，再决定是否加回 DR/随机 tilt 或继续训练。
 
 ## 15. 第 10–13 轮：混合教师（CEM 翻转 + 站姿策略落地）蒸馏与 PPO 精调（2026-12-17 02:25）
 
 - 发现 CyberDuck 现有 `projected_gravity` 观测用 `upvector` framezaxis（世界系 body-z）导致观测随 yaw 旋转，破坏矢状对称与 BC 泛化；roll 任务新增 `CyberDuckRollBodyGravity`（真正的机体系重力，policy/critic 均切到它），并用 `CyberDuckLinearPhaseCommand`（`body_pose` 末两槽 `[phase/2π, 1]`，6 s 周期 300 步，初相 0）给出线性阶段时钟。
 - 名义任务环境（关闭 DR/动作延迟/观测噪声，0° 直立 HOME、clock 6 s）下：
   - CEM open-loop 序列 `cem_roll4_best_action.npy` 能从直立完成完整前滚（max_accum≈358°、head latch），但开环落地不稳定；
-  - 加入 **站姿策略落地接管**：当 `max_accum ≥ 2π−0.3 & head_latch & tilt<30° & h>0.17` 时切到 `CyberDuckStandUpFlat/warmstart_stand_s03/model_1499.pt`（输入前把 gravity 还原成 stock sensor 约定、`body_pose` 与 `last_action` 清零），实测最终稳定站立 `h≈0.23 m, tilt≈6–11°`。
+  - 加入 **站姿策略落地接管**：当 `max_accum ≥ 2π−0.3 & head_latch & tilt<30° & h>0.17` 时切到 `CyberDuckWheelStandUpFlat/warmstart_stand_s03/model_1499.pt`（输入前把 gravity 还原成 stock sensor 约定、`body_pose` 与 `last_action` 清零），实测最终稳定站立 `h≈0.23 m, tilt≈6–11°`。
 - 把“open-loop 翻转 + 站姿接管”混合教师蒸馏为单 MLP `warmstart_roll_hybrid/model_0.0?`（实际 `model_0.pt`）：线性 phase 作输入，MSE 2.8e-9、最大动作误差 3.8e-4；名义 rollout 前滚 max≈359°，但极小动作误差仍使落地阶段偏离（开环翻转段对扰动极敏感）。
 - 降低 roll 任务的风格惩罚（sagittal -0.3→-0.03、flatness/alignment -1→-0.1、yaw_spin -0.2→-0.02、overspeed -0.1→-0.02、action_rate -0.1→-0.03→-0.08），使混合蒸馏策略任务 return 转正（≈+9.8），便于 PPO 精调：
-  - 新 run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_02-25-23_mujoco`，`load_run: warmstart_roll_hybrid/model_0.pt`、12000 iter、lr 3e-4、512 env；
+  - 新 run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_02-25-23_mujoco`，`load_run: warmstart_roll_hybrid/model_0.pt`、12000 iter、lr 3e-4、512 env；
   - 监控 `/tmp/cyberduck_eval/roll_v13_watch.log`。
 - 后续目标：PPO 学会翻转段反馈修正与落地稳定，再把观测噪声/DR/随机初始 tilt 加回并验证。
 
@@ -232,16 +232,16 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   - 混合教师：`max_accum≥2π−0.3 & head_latch & tilt<30° & h>0.17` 切站姿策略，稳定后在 `h≈0.23 m, tilt≈6–11°`；
   - 增广落地数据：256 env × 3 reset × 25 步，从 ±30° tilt/roll 随机扰动状态采样站姿策略动作（约 1.86 万条），输入 clock 置 landing 相位 one-hot9 + phase [0.8,0.999]；
   - 单 MLP `warmstart_roll_hybrid_aug/model_0.pt`：名义评估 `roll360=1.00, gate260=1.00, head=1.00, accum_max=354°`，但末段尚未稳站（h≈0.11, tilt≈72°）。
-- 任务配置切到 `load_run: warmstart_roll_hybrid_aug/model_0.pt`，启动第 14 轮 PPO：run `logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_02-48-40_mujoco`（12000 iter，lr 3e-4，512 env）；监控 `/tmp/cyberduck_eval/roll_v14_watch.log`。
+- 任务配置切到 `load_run: warmstart_roll_hybrid_aug/model_0.pt`，启动第 14 轮 PPO：run `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_02-48-40_mujoco`（12000 iter，lr 3e-4，512 env）；监控 `/tmp/cyberduck_eval/roll_v14_watch.log`。
 
 ## 17. 最终交付（2026-12-17 03:40）：可观测门控前滚模型 + 视频
 
 最终采用 **单文件 ONNX（59→14）+ 可观测 phase/tilt 门控**：
 - `gate = (obs[56] >= 0.64) & (tilt < 30°)`，`tilt = acos(clamp(-g_z/||g||,-1,1))`；
-- gate=0 使用 `round_2` 前滚策略（`logs/rsl_rl_ppo/CyberDuckRollFlat/warmstart_roll_hybrid_dagger/round_2.pt`）；
-- gate=1 使用站姿策略（`logs/rsl_rl_ppo/CyberDuckStandUpFlat/warmstart_stand_s03/model_1499.pt`），输入前把 command 块 `[46:59]` 与 last_action `[32:46]` 清零；
+- gate=0 使用 `round_2` 前滚策略（`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/warmstart_roll_hybrid_dagger/round_2.pt`）；
+- gate=1 使用站姿策略（`logs/rsl_rl_ppo/CyberDuckWheelStandUpFlat/warmstart_stand_s03/model_1499.pt`），输入前把 command 块 `[46:59]` 与 last_action `[32:46]` 清零；
 - 观测 59 维保持共享契约，command 13 槽为 roll 阶段命令（前 10 one-hot phase_idx、槽10线性phase、槽11=1、槽12=0），观测重力为 roll 任务 clean body-frame 重力；无额外状态输入，外部接口与普通策略一致。
-- 部署包 `deploy/cyberduck_roll_v1/`（`policy.onnx`+`.onnx.data`、`contract.json`、`cyberduck_roll_policy.py` 参考 runner + selftest、`README.md`），zip 同名；ONNX 与 Torch 最大误差 2.9e-6。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_v1/`（`policy.onnx`+`.onnx.data`、`contract.json`、`cyberduck_roll_policy.py` 参考 runner + selftest、`README.md`），zip 同名；ONNX 与 Torch 最大误差 2.9e-6。
 
 验证（名义任务环境，0° HOME 直立，295 步，32 env × 4 reset seed 1/2/777/20261216）：
 - `roll360 = 1.00`（全部 seed，max_accum≈368°，head latch 过顶）；
@@ -252,14 +252,14 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 
 ## 18. 2026-12-17 晚：缺陷确认与按官方配方重构（v15）
 
-- 复核最终 ONNX/教师的真实根四元数轨迹：躯干俯仰仅约 **-61°..+136°**，从未越过 180° 倒立；旧 `max_accum` 到 360° 是“支撑/对齐门控缩放增量 + max-so-far”在前后点头晃动时正向多计、反向被门控衰减造成的**棘轮式假进度**；`head_latch` 也只是低头蹭地。`deploy/cyberduck_roll_v1` 已标记撤回。
+- 复核最终 ONNX/教师的真实根四元数轨迹：躯干俯仰仅约 **-61°..+136°**，从未越过 180° 倒立；旧 `max_accum` 到 360° 是“支撑/对齐门控缩放增量 + max-so-far”在前后点头晃动时正向多计、反向被门控衰减造成的**棘轮式假进度**；`head_latch` 也只是低头蹭地。`deploy/cyberduck-wheel/cyberduck_roll_v1` 已标记撤回。
 - 按官方 MicroDuck roulade（attempt 3/run 5）重构任务：
   - 舍弃 one-hot 阶段命令、CEM 教师、BC/DAgger 与混合门控；观测 command 槽恢复全零，纯单策略 PPO 从零训练（512 env x 20000 iter，lr 1e-3 adaptive，entropy 0.01，init_std 1.0）。
   - 进度改为**固定初始水平侧向轴 l0 上的连续有符号旋转积分**（不门控增量，来回晃动严格抵消，侧滚/原地转无分量）；支撑+矢状面 flatness 门控只作用于**支付**，空中/侧滚推进作废不补发；进度封顶 2π 与 5 rad/s 支付上限保留。这样 260°/330° 门控只能由真实躯干翻转打开。
   - 恢复官方全套奖励权重/参数（progress 8, overspeed -0.1, head_pivot 0.5, landing_composite 4, upright 1.5, height 1.0, sharp 2.0, stand_tax 5, rise_velocity 0.75, sagittal -0.1, lateral_vel -0.5, flatness -0.5, action_rate -0.1→-0.4, arrival_damping 0→-0.05, gentle_landing 0.002→0.005）与课程（midroll 50/50→65/35→80/20 at 3000/6000 iter）。
   - 重置恢复 50% 站立/50% 中段 spawn（pitch 50–340°、tuck 0.3–1.0、前向角动量 0–3 rad/s、joint noise 0.08 仅作用于 midroll、站立 ±5° tilt/roll）；修复 FK 贴地只使用碰撞 geom。
   - 评估脚本 `check_roll.py` 改为独立根四元数旋转积分，并要求 `min(up_z) < -0.7`（真倒立）+ 头部平顶接触 + 末段站立才算成功。
-- 运行 `logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-17_20-03-26_mujoco`，自动保存点评估日志 `/tmp/cyberduck_eval/roll_v15_watch.log`（正在训练/监控）。
+- 运行 `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-17_20-03-26_mujoco`，自动保存点评估日志 `/tmp/cyberduck_eval/roll_v15_watch.log`（正在训练/监控）。
 
 ### 18.1 2026-12-17 深夜：指标纠偏与 v19–v33 迭代摘要
 
@@ -274,14 +274,14 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 
 ## 19. 最终交付（2026-12-18）：v2 真正过顶前滚 + 四轮 HOME 落地
 
-严格矢状对齐指标下的最终方案（部署包 `deploy/cyberduck_roll_v2/`）：
+严格矢状对齐指标下的最终方案（部署包 `deploy/cyberduck-wheel/cyberduck_roll_v2/`）：
 
 - **翻转段**：对称动作 CEM 搜索得到 12 阶段（每阶段 8 步、50 Hz，共 96 步 = 1.92 s）矢状对称动作表 `roll_prefix_table_12x14.npy`。独立评估：对齐投影角 `theta_max ≈ 360°`、`min_align ≈ 0.98`、真实倒立 `min_up_z < -0.7`、头顶平顶接触 9 步，躯干确实翻过头顶。
 - **落地段**：用上述前滚轨迹 96–140 步真实状态采集 184 个 hand-off 快照（完整 root + 全非根 qpos/qvel，含 4 个被动 roller 及同步带 equality 一致状态；随机 yaw），训练 `CyberDuckRollHandoffReset` 落地 PPO；最终落地策略 `landing_model_1000.pt`（run `2026-12-18_02-43-39_mujoco`）在 96–160 步把机器人从 wheelie 接到四轮接触、刹停并保持航向。
 - **站姿收尾**：160 步起切到已验证的 `stand_model_1499.pt`（`head_roll` 动作锁 0、轮动作 ±0.5 → ±10 rad/s），稳定到四轮 HOME。
 - **单 ONNX 封装**：`policy.onnx`（59→14，opset 18）+ `.data`，内部按 obs[46]（50 Hz 控制步索引）调度三段；对 landing/stand MLP 自动清零 `obs[46:59]`。外部接口仍是单个 59 维观测；runner `cyberduck_roll_policy.py` 负责在 obs[46] 写入步号并在每局 reset。
 - **闭环验证**（名义 MuJoCo，32 env × 4 seed 1/2/777/20261216，295 步，ONNX 直接推理）：全部 seed 均 `success=1.00`、`roll360=1.00`、`inverted=1.00`、`head_top_contact=1.00`、`theta=360.0°`、`min_align=0.98`、`stand=1.00`、`h=0.219 m`、`tilt=0.3°`、`wheels=1.00`、`pe=0.001`、`vxy=0.03 m/s`、`falls=0`。
-- 视频：`videos/roll/cyberduck_roll_v2.mp4`（50 Hz，5.9 s）。前滚任务配置已恢复为严格 roulade 训练配置并通过 `tests/envs/locomotion/cyberduck/test_roll_cfg.py`；旧 `cyberduck_roll_v1` 仍保持撤回标记。
+- 视频：`videos/roll/cyberduck_roll_v2.mp4`（50 Hz，5.9 s）。前滚任务配置已恢复为严格 roulade 训练配置并通过 `tests/envs/locomotion/cyberduck_wheel/test_roll_cfg.py`；旧 `cyberduck_roll_v1` 仍保持撤回标记。
 
 ## 20. 2026-12-18 第二次迭代：平滑前滚 + 消除弹跳 + HOME 收尾（v3）
 
@@ -293,7 +293,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   - 前滚段 140 步（2.8 s）结束时已为四轮 HOME 姿态（`pe≈0.0015`，`h≈0.219`，四轮接触 =1.0）；140–153 步对上一拍动作与 `stand_model_1499` 输出做 14 步线性 crossfade，154 步起纯站姿策略（`head_roll` 锁 0、轮动作 ±0.5）。不再使用落地 MLP，因此无落地 splayed 姿态。
 - **量化对比（v2 → v3）**：前滚段最大单步动作跳变 `9.29 → 1.52`，平均单步动作变化 `0.33 → 0.164`，动作加速度 RMS `1.497 → 0.123`；竖直速度加速度 RMS `0.273 → 0.188`，root z 二阶差分 RMS `0.0049 → 0.0035`，地面反弹事件 `4 → 2`，最大 Δvz `1.21 → 0.73 m/s`；step140 姿态误差 `0.125 → 0.0015`；交接段最大动作跳变 `1.91 → 0.45`，最大关节速度 `7.2 → 3.0`，末段关节速度均值 `0.86 → 0.28`。
 - **独立闭环验证**（ONNX 直接推理，32 env × 4 seed 1/2/777/20261216，295 步）：全部 seed `success=1.00`、`roll360=1.00`、`inverted=1.00`、`head_top=1.00`（头顶接触 10 步）、`theta=378°`、`min_align=1.00`、`stand=1.00`、`h=0.219 m`、`tilt=0.0°`、`wheels=1.00`、`pe=0.001`、`vxy=0.01 m/s`、`drift=0.26 m`、`falls=0`。
-- 部署包 `deploy/cyberduck_roll_v3/`（单 59→14 ONNX：平滑动作表 + 14 步 crossfade + 站姿 MLP；runner、contract、README）；视频 `videos/roll/cyberduck_roll_v3.mp4`。v3 取代 v2 作为当前最佳前滚模型。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_v3/`（单 59→14 ONNX：平滑动作表 + 14 步 crossfade + 站姿 MLP；runner、contract、README）；视频 `videos/roll/cyberduck_roll_v3.mp4`。v3 取代 v2 作为当前最佳前滚模型。
 
 ## 21. 2026-12-18 第三轮：消除摇摆/顿挫的连续前滚轨迹（v4）
 
@@ -303,7 +303,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 末端沿用已验证的 14 步线性 crossfade 到 `stand_model_1499`（`head_roll` 锁 0、轮动作 ±0.5），之后为四轮 HOME 站姿。
 - v3 → v4 审计（同一 ONNX 闭环、名义环境、roll 0–139 步）：累计倒退 **259.7° → 26.5°**；倒退步数 **58 → 27**；最大单步倒退 **-15.3 → -2.5°/步**；最大单步前进 **25.8 → 11.5°/步**；低速停滞步数（<1.5°/步）**62 → 44**；地面支撑比例 **0.75 → 0.79**；峰值关节速度 **30.9 → 25.5 rad/s**；峰值关节 jerk **21.0 → 11.1 rad/s/tick**；动作二阶差分 RMS **0.123 → 0.085**；交接最大动作跳变 **0.45 → 0.22**。仍存在的限制：90° 附近有一个短暂慢速爬行段，竖直速度峰值 1.12→1.56 m/s（仍有小幅弹跳分量）。
 - 独立验证（导出的 v4 ONNX 闭环，32 env × 4 seed 1/2/777/20261216，295 步）：全部 seed `success=1.00`、`roll360=1.00`、`inverted=1.00`、`head_top=1.00`（8 步）、`theta=387°`、`min_align=1.00`、`stand=1.00`、`h=0.220 m`、`tilt=0.2°`、`wheels=1.00`、`pe=0.001`、`vxy=0.02 m/s`、`drift=0.04 m`、`falls=0`。
-- 部署包 `deploy/cyberduck_roll_v4/`（单 59→14 ONNX：140 步平滑动作表 + 14 步 crossfade + 站姿 MLP），视频 `videos/roll/cyberduck_roll_v4.mp4`。前滚任务配置已恢复为干净配置并通过 `tests/envs/locomotion/cyberduck/test_roll_cfg.py`（3 passed）。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_v4/`（单 59→14 ONNX：140 步平滑动作表 + 14 步 crossfade + 站姿 MLP），视频 `videos/roll/cyberduck_roll_v4.mp4`。前滚任务配置已恢复为干净配置并通过 `tests/envs/locomotion/cyberduck_wheel/test_roll_cfg.py`（3 passed）。
 
 
 ### 21.1 纠偏（2026-12-18）：v4 被判定为“前扑趴地再铰接翻转”，不是正确的前滚
@@ -317,7 +317,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 约束：pitch 35°–140° 窗口内必须持续 `head_contact & head_top_z < -0.3`；pitch 20°–130° 窗口内禁止 base/neck/calf/hip 等躯干接触且禁止 root z < 0.11 m；保留过顶、倒立（min up-z<-0.7）、矢状对齐与四轮 HOME 末端。
 - 搜索发现可稳定进入“头顶支点”团身姿态的动作（例如 `[-2.36,-5.84,4.07,1.12,-0.44]`）；再以 1 步预备动作 `[-6,3,3,-3,6]` 蓄力，接 8 步团身入头、36 步绕头顶滚动，实现真正的头顶接触连续翻滚；随后 CEM 优化落地收尾阶段，四轮 HOME 站起。
 - 验证（ONNX 闭环，32 env × 4 seed 1/2/777/20261216，295 步）：`head_top` 在 35°–140° 窗口接触 7 步、禁止躯干接触 0 步、低高度步数 0 步；`theta_max=363°`、`min_align=0.99`、`min_up_z=-1.00`；支撑率 0.95；最终 `h=0.219 m`、`upz=1.00`、四轮接触 1.00、姿态误差 0.0002。所有 seed 一致通过。
-- 部署包 `deploy/cyberduck_roll_v5/`（单 59→14 ONNX，时间索引 120 步动作表，120 步后零动作保持 HOME）；视频 `videos/roll/cyberduck_roll_v5.mp4`。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_v5/`（单 59→14 ONNX，时间索引 120 步动作表，120 步后零动作保持 HOME）；视频 `videos/roll/cyberduck_roll_v5.mp4`。
 - 仍未解决：动作由若干常值阶段组成，阶段边界最大单步动作跳变 8.84，后续需要在不破坏头顶接触序列的前提下做平滑过渡。
 
 ## 23. 2026-12-18 第五轮：v5 正确前滚的阶段边界平滑（v6）
@@ -327,7 +327,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 平滑结果（v5 → v6）：最大单步动作跳变（含起始 0→首帧）**8.84 → 2.88**；起始跳变 **6.00 → 1.56**；动作二阶差分 RMS **0.720 → 0.266**；平均单步动作变化 0.070 → 0.065；剩余最大跳变分布为 step1≈2.88、step9–10≈2.15、step47–49≈1.74。
 - 正确性验证（ONNX 闭环，32 env × 4 seed 1/2/777/20261216，295 步）：`head_top` 在 35–140° 窗口接触 7 步、禁止躯干接触 0、root<0.11m 步数 0、`theta=362°`、`min_up_z=-1.00`、支撑 0.92、末段 `h=0.219m`、`upz=1.00`、四轮 1.00、姿态误差 0.0002、`roll_ok=1.00`。
 - 副作用：`min_align` 0.99→0.90，峰值关节速度 34.6→39.1 rad/s；后续可继续优化。
-- 部署包 `deploy/cyberduck_roll_v6/`，视频 `videos/roll/cyberduck_roll_v6.mp4`。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_v6/`，视频 `videos/roll/cyberduck_roll_v6.mp4`。
 - 说明：v1–v6 与后续 CEM/动作表/混合门控路线**已废弃**（用户要求模型必须是闭环 PPO 策略，不接受开环动作表/监督蒸馏）；以下从 §24 开始记录最终 PPO 训练路线。
 
 ---
@@ -336,7 +336,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 
 ### 24.1 任务契约与指标口径
 
-- 任务：`CyberDuckRollFlat`（`src/unilab/conf/ppo/task/cyberduck_roll_flat/base.yaml`），
+- 任务：`CyberDuckWheelRollFlat`（`src/unilab/conf/ppo/task/cyberduck_wheel_roll_flat/base.yaml`），
   MuJoCo 名义环境（关闭 DR、观测噪声、动作延迟）。
 - 动作 `14 = 12 stance joints + [l_ankle, r_ankle]`：
   - 关节目标 `q_target = HOME + 0.5 * action`；
@@ -354,14 +354,14 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
      - 需要先连续 `env.reset()` 两次消除随机 episode 计数器。
   2. `eval_postroll_recovery.py <ckpt> <snapshots> <n>`：从 post-roll handoff snapshots 起步，295 步后判 `home_success = h>0.20 & upz>0.9 & wheels>0.75 & head_contact<0.2 & pe<0.01`。
   3. `eval_roll_sagittal.py <ckpt>`：`max_lat_tilt / max_yaw_err / max_lat_disp / max_fwd_disp`。
-- handoff 快照 `soupv2_snapshots_fixed.npz`（现持久化在 `logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/`）：
+- handoff 快照 `soupv2_snapshots_fixed.npz`（现持久化在 `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/`）：
   - 来源：soup(<32)+v2 轨迹 steps82..294 每 2 步、16 envs，共 `1712` 条；
   - 字段：`q(1712,4)`、`z`、`v(3)`、`w(3)`、`qpos_joints(19)`、`qvel_joints(19)`、`step`（全设300）；
   - **关键修复**：保存时把被动 roller 的 ankle qpos/qvel 清零（`*_fixed.npz`）。早期未清零快照重置时被动 roller 仍留 HOME，与同步带 equality 约束冲突会产生冲刺/动作爆炸。
 
 ### 24.2 PPO v1（纯从零训练）
 
-- run：`logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_01-58-45_mujoco/`，共 20,000 iter，512 env × 24 steps。
+- run：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_01-58-45_mujoco/`，共 20,000 iter，512 env × 24 steps。
 - 配置：`load_run=-1`（随机初始化），MLP `[512,256,128]`，`init_std=0.5`（scalar），
   `lr=2.5e-4`（early adaptive，后固定），`entropy=0.005`，`gamma=0.99`, `lam=0.95`，`save_interval=250`。
 - 奖励（`run_config.json`）：progress 8 / progress_boost 16 / overspeed -0.1 / head_pivot 0.5 / head_tuck 0.75 /
@@ -370,11 +370,11 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   rise_velocity 0.75 / sagittal -0.1 / alignment -5 / lateral_vel -0.5 / flatness -0.5 / gentle_landing 0.002 /
   action_reference 1 / reference 10 / head_pivot_quality 8 / pose_after_roll 15 / settle_after_roll 8 /
   planar_speed_after_roll -4 / support 0.5 / action_rate -0.1。
-- 评估选择 `model_7250.pt` 作为 v1：有真实翻滚，但仍有 landing 姿态偏置/收尾不完美；部署包 `deploy/cyberduck_roll_ppo_v1/`。
+- 评估选择 `model_7250.pt` 作为 v1：有真实翻滚，但仍有 landing 姿态偏置/收尾不完美；部署包 `deploy/cyberduck-wheel/cyberduck_roll_ppo_v1/`。
 
 ### 24.3 PPO v2（landing continuation）
 
-- 起点：`logs/rsl_rl_ppo/CyberDuckRollFlat/roll_v1_std03/model_0.pt`（v1 权重/重置 std 的 warmstart）。
+- 起点：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_v1_std03/model_0.pt`（v1 权重/重置 std 的 warmstart）。
 - 两段续训：
   1. `2026-12-19_11-52-37_mujoco`：max_iter=1000，load_run=`roll_v1_std03/model_0.pt`，`lr=3e-5 fixed`，
      `entropy=3e-3`，`gamma=0.99/lam=0.95`，save_interval=50；产出 `model_7550.pt`；
@@ -384,7 +384,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   stand_tax 50 / alignment -20 / pose_after_roll 20 / stand_goal 100 / nonwheel_contact -15 / policy_anchor 1.5 等。
 - v2 `model_7600.pt` 最终结果：严格前滚 `ok=1.00, maxth≈381°, align≈0.92`，final `h≈0.185, upz≈0.95, wheels≈0.78, pe≈0.0565`；
   **局部最优**：翻滚后停在折叠蹲姿（非零动作约 0.48 维持折叠），把动作置零即可回四轮 HOME。
-- 部署包 `deploy/cyberduck_roll_ppo_v2/`；作为 v3 主翻滚分支和单 MLP warmstart 的基础。
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_ppo_v2/`；作为 v3 主翻滚分支和单 MLP warmstart 的基础。
 
 ### 24.4 Pure recovery PPO（v3 恢复分支）
 
@@ -407,7 +407,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 - 门控：`u=sum(obs[46:59]*linspace(0,1,13)); step_est=u*120`。
 - 验证（16 env × seeds1/2/3）：strict roll `ok=1.00, maxth≈381°, align≈0.96`，峰值 yaw 漂移约 14–15°（v2 19–20°），
   final `h≈0.217, upz=1.00, wheels=1.00, pe≈2e-4`；postroll `home_success≈0.94, h≈0.211, upz≈0.94, wheels≈0.97, pe≈3e-4`。
-- 部署包 `deploy/cyberduck_roll_ppo_v3/`（`policy.onnx` + `.data`、三分支权重 bundle、runner、contract、README）；
+- 部署包 `deploy/cyberduck-wheel/cyberduck_roll_ppo_v3/`（`policy.onnx` + `.data`、三分支权重 bundle、runner、contract、README）；
   ONNX parity maxdiff≈1.14e-5；视频 `logs/reference/cyberduck_roll_ppo_v3.mp4`（cyberduck 仓库 `videos/roll/cyberduck_roll_ppo_v3.mp4`）。
 - 详细说明见 `docs/cyberduck/cyberduck_phase_gated_ppo_v3_zh.md`；`cyberduck` 仓库本地 commit `0a32d4a`（未 push）。
 
@@ -439,7 +439,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
   - mlp.6 输出层前128列（旧输出）冻结、后128列可训；bias 全冻结；
   - distribution/log_std 与其他所有参数冻结；
   - 每个 optimizer.step 后把冻结 slice 恢复为加载的 warmstart 值（逐元素不变）；初始 smoke run 验证 old block maxdiff=0，新块正常更新。
-- 训练配置（`src/unilab/conf/ppo/task/cyberduck_roll_flat/base.yaml`，run `2026-12-19_18-16-49_mujoco`）：
+- 训练配置（`src/unilab/conf/ppo/task/cyberduck_wheel_roll_flat/base.yaml`，run `2026-12-19_18-16-49_mujoco`）：
   - `max_iterations=10000`, `num_envs=512`, `num_steps_per_env=24`, `save_interval=50`;
   - `load_run=roll_repro/warmstart_single_model0.pt`;
   - `actor.hidden_dims=[1024,512,256]`, critic `[512,256,128]`, `std_type=log`, `init_std=0.06`;
@@ -449,7 +449,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
     - `roulade_hybrid_teacher` weight **200**：按 phase 选择早/主/恢复三分支冻结 PPO 教师，返回 `-RMS(action-action_teacher)`（`t1_steps=32`, `t2_steps=82`, `roll_only=false`）；
     - `roulade_post_completion_action` weight **-100**：completion gate（gate_lo=5.7596=330°, gate_hi=5.9341=340°, delay_steps=45），RMS action penalty（handoff 立即生效）；
   - roll reset：`standing_prob=1.0`, `midroll_prob=0.0`, `handoff_prob=0.5`, `handoff_snapshot_file=roll_repro/soupv2_snapshots_fixed.npz`；
-  - 教师 checkpoint 路径均已持久化到 `logs/rsl_rl_ppo/CyberDuckRollFlat/`（见 §24.9）。
+  - 教师 checkpoint 路径均已持久化到 `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/`（见 §24.9）。
 - 训练过程与结果：
   - model_50–200 恢复/翻滚特征在早期过渡期波动，勿取；
   - **model_300 起进入稳定区，model_400–1150 均通过严格 roll + HOME 恢复**；
@@ -459,7 +459,7 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
     - sagittal：`max_lat_tilt=7.9°`, `max_yaw_err=15.7°`, `max_lat_disp=0.046 m`, `max_fwd_disp=0.445 m`；
     - postroll soupv2 64 envs：`home_success=0.95, h=0.213, upz=0.95, wheels=0.97, pe=0.0020, headc=0.05, |a|=0.015`；
     - ONNX parity `max_diff=5.7e-6`；ONNX 闭环 nominal 与 PyTorch 一致（ok=1.00, maxth=384°, align=0.95, final h=0.217/upz1/wheels1/pe0.0003）。
-  - 部署包 `deploy/cyberduck_roll_ppo_single/`：
+  - 部署包 `deploy/cyberduck-wheel/cyberduck_roll_ppo_single/`：
     - `policy.onnx`（标准 4 层 MLP 59→1024→512→256→14，opset18，单输入 obs[1,59]→action[1,14]）
     - `policy_ppo.pt`（actor_state_dict bundle）、`cyberduck_roll_policy.py`（numpy+onnxruntime，selftest 通过）、`contract.json`、`README.md`；
     - 视频 `logs/reference/cyberduck_roll_ppo_single.mp4`（1280×720, 50 fps, 296帧；镜像 `cyberduck/videos/roll/cyberduck_roll_ppo_single.mp4`）；
@@ -472,23 +472,23 @@ uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
 ```bash
 cd "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab"
 export UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab"
-uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco
 ```
 
-- 入口读取 `src/unilab/conf/ppo/task/cyberduck_roll_flat/base.yaml`：
+- 入口读取 `src/unilab/conf/ppo/task/cyberduck_wheel_roll_flat/base.yaml`：
   `load_run=roll_repro/warmstart_single_model0.pt`，`training.residual_freeze.enabled=true`，`old_dims=[512,256,128]`，
   `max_iterations=10000`，`num_envs=512`，`save_interval=50`，`lr=1e-4 fixed`，`gamma=lam=0`，
   `epochs=10`，`minibatches=8`，`std_type=log/init_std=0.06`；
-  教师 checkpoint 与 handoff snapshot 路径也全部指向项目内 `logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/` 和已有日志目录。
-- 训练输出：`logs/rsl_rl_ppo/CyberDuckRollFlat/<新时间戳>_mujoco/`，每 50 iter 保存 `model_*.pt`；
+  教师 checkpoint 与 handoff snapshot 路径也全部指向项目内 `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/` 和已有日志目录。
+- 训练输出：`logs/rsl_rl_ppo/CyberDuckWheelRollFlat/<新时间戳>_mujoco/`，每 50 iter 保存 `model_*.pt`；
   512 env CPU 约 2.2–2.5 s/iter（~6–7 小时/10k iter；若需跳过自动 play：`training.no_play=true`）。
 - 建议：不要取前 250 iter 的 checkpoint；从 `model_300` 起按评估脚本筛选；最终已验证基线为 `model_9999`（`model_1150`/`model_2000` 也通过，可见稳定区），
   新跑结果至少检查 nominal seeds1/2/3 与 postroll soupv2，确认 `ok=1.00` 和 `home_success≈0.94–0.95` 后再导出部署包。
 - 可选重建 warmstart（若 `roll_repro/warmstart_single_model0.pt` 丢失）：
 ```bash
 uv run python scripts/build_cyberduck_roll_warmstart.py \
-  --base logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt \
-  --out logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/warmstart_single_model0.pt
+  --base logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt \
+  --out logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/warmstart_single_model0.pt
 ```
   （脚本用 `torch.manual_seed(0)` 加 std=0.001 对称破缺噪声重建宽化 warmstart；精确复现事故现场请直接保留 `roll_repro/warmstart_single_model0.pt`。）
 
@@ -496,26 +496,26 @@ uv run python scripts/build_cyberduck_roll_warmstart.py \
 
 | 文件 | 作用 | 必需 |
 |---|---|---|
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/warmstart_single_model0.pt` | 宽单 MLP warmstart（原 v2 子网络 + 新增 residual 块；初始输出=v2） | 是 |
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/soup_0p7.pt` | 早段教师 soup（0.3 PPO v1 model_7250 + 0.7 PPO v2 model_7600） | 是（reward 需要） |
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/soupv2_snapshots_fixed.npz` | soup+v2 post-roll handoff snapshots（1712 条，ankle qpos/qvel 清零） | 是（reset/reward 需要） |
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt` | PPO v2 主翻滚教师 | 是（reward 需要） |
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_15-55-19_mujoco/model_100.pt` | recovery 教师（stage93） | 是（reward 需要） |
-| `logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_01-58-45_mujoco/model_7250.pt` | PPO v1（soup/来源重建可选） | 可选 |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/warmstart_single_model0.pt` | 宽单 MLP warmstart（原 v2 子网络 + 新增 residual 块；初始输出=v2） | 是 |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/soup_0p7.pt` | 早段教师 soup（0.3 PPO v1 model_7250 + 0.7 PPO v2 model_7600） | 是（reward 需要） |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/soupv2_snapshots_fixed.npz` | soup+v2 post-roll handoff snapshots（1712 条，ankle qpos/qvel 清零） | 是（reset/reward 需要） |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt` | PPO v2 主翻滚教师 | 是（reward 需要） |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_15-55-19_mujoco/model_100.pt` | recovery 教师（stage93） | 是（reward 需要） |
+| `logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_01-58-45_mujoco/model_7250.pt` | PPO v1（soup/来源重建可选） | 可选 |
 | `scripts/build_cyberduck_roll_warmstart.py` | v2→宽单 MLP warmstart 重建脚本 | 可选 |
 | `src/unilab/rl/adapters/rsl_rl/residual_freeze.py` + `src/unilab/scripts/train_rsl_rl.py` | 配置驱动 residual-block freeze 实现 | 是（代码） |
-| `deploy/cyberduck_roll_ppo_single/` | 单 MLP 部署包（本次最终交付） | 交付 |
-| `deploy/cyberduck_roll_ppo_v3/` + `docs/cyberduck/cyberduck_phase_gated_ppo_v3_zh.md` | 相位门控特殊模型记录 | 特殊模型 |
+| `deploy/cyberduck-wheel/cyberduck_roll_ppo_single/` | 单 MLP 部署包（本次最终交付） | 交付 |
+| `deploy/cyberduck-wheel/cyberduck_roll_ppo_v3/` + `docs/cyberduck/cyberduck_phase_gated_ppo_v3_zh.md` | 相位门控特殊模型记录 | 特殊模型 |
 | `/tmp/cyberduck_eval/eval_roll_policy_nominal.py` / `eval_roll_sagittal.py` / `eval_postroll_recovery.py` / `eval_roll_policy_onnx_nominal.py` | 评估脚本（临时目录；验证结果记录于本文/部署包 contract） | 评估 |
 
 ### 24.10 从零重建其它训练环节
 
-1. **PPO v1**：`uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco`
-   使用 `deploy/cyberduck_roll_ppo_v1/contract.json` 里的 `training.run_config_snapshot`（随机初始化，20k iter，reward见§24.2）；
+1. **PPO v1**：`uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco`
+   使用 `deploy/cyberduck-wheel/cyberduck_roll_ppo_v1/contract.json` 里的 `training.run_config_snapshot`（随机初始化，20k iter，reward见§24.2）；
    选 best checkpoint 形式与 v1 一致。
 2. **PPO v2**：以 v1 actor 建立 v1_std03 warmstart（重置 std/optimizer，iter=0），依次跑
    `11-52-37`（1000 iter）与 `12-50-20`（600 iter，load_run=`.../model_7550.pt`）；run_config 快照同样嵌在
-   `deploy/cyberduck_roll_ppo_v2/contract.json`。
+   `deploy/cyberduck-wheel/cyberduck_roll_ppo_v2/contract.json`。
 3. **soup_0p7**：对 v1 `model_7250.pt` 与 v2 `model_7600.pt` 的 `actor_state_dict`（权重 + normalizer stats）
    做 `0.3*v1 + 0.7*v2` 加权平均，保存为 checkpoint 结构（`roll_repro/soup_0p7.pt`）。
 4. **handoff snapshots**：用 soup(<32)+v2 教师闭环跑 16 env × 295 步，在 steps82..294 每 2 步采集完整 root/关节状态；

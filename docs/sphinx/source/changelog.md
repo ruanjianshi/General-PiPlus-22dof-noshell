@@ -13,6 +13,75 @@ UniLab 遵循[语义化版本](https://semver.org/)。本共享页面以中英�
 PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完整提交历史请参阅
 [UniLab 仓库](https://github.com/unilabsim/UniLab)。
 
+## Unreleased / 未发布
+
+### Changed / 变更
+
+- Renamed the CyberDuck wheeled asset directory from
+  `src/unilab/assets/robots/cyberduck/` to
+  `src/unilab/assets/robots/cyberduck-wheel/`, and its robot MJCF from
+  `cyberduck.xml` to `cyberduck-wheel.xml`, so the wheeled and legged variants
+  sit side by side. `env.scene.model_file` in `cyberduck_wheel_stand_flat` and
+  `cyberduck_wheel_roll_flat` and the stand-task contract test follow the new path.
+  轮式机器人的资产目录由 `src/unilab/assets/robots/cyberduck/` 改名为
+  `src/unilab/assets/robots/cyberduck-wheel/`，机器人 MJCF 由 `cyberduck.xml`
+  改名为 `cyberduck-wheel.xml`，以便与足式型号并列。`cyberduck_wheel_stand_flat`、
+  `cyberduck_wheel_roll_flat` 的 `env.scene.model_file` 与站姿契约测试已同步。
+
+- Grouped the CyberDuck deployment packages by robot variant: every package and
+  zip moved from `deploy/cyberduck_*` to `deploy/cyberduck-wheel/cyberduck_*`,
+  leaving `deploy/cyberduck-leg/` free for the footed variant. Package names and
+  in-package file names are unchanged; runners locate their own assets from
+  `__file__`, so only path references were updated. The `cyberduck_wheel_roll_flat`
+  owner YAML already used repo-relative paths.
+
+- Namespaced the CyberDuck wheeled tasks, package and tests with `wheel` so the
+  footed variant can be added without collisions: `tasks/locomotion/cyberduck_wheel`
+  → `cyberduck_wheel`, `conf/ppo/task/cyberduck_*_flat` →
+  `cyberduck_wheel_*_flat`, registry `CyberDuck*Flat` → `CyberDuckWheel*Flat`,
+  CLI `--task cyberduck_*_flat` → `--task cyberduck_wheel_*_flat`, and
+  `tests/envs/locomotion/cyberduck_wheel` → `cyberduck_wheel`. Historical run
+  directories keep their old `logs/rsl_rl_ppo/CyberDuck*` names, so checkpoint
+  paths in the roll owner YAML still point at them.
+  CyberDuck 轮式任务、python 包与测试统一加 `wheel` 命名空间，为足式型号让出
+  无冲突的路径：`tasks/locomotion/cyberduck_wheel` → `cyberduck_wheel`、
+  `conf/ppo/task/cyberduck_*_flat` → `cyberduck_wheel_*_flat`、registry
+  `CyberDuck*Flat` → `CyberDuckWheel*Flat`、CLI `--task cyberduck_*_flat` →
+  `--task cyberduck_wheel_*_flat`、`tests/envs/locomotion/cyberduck_wheel` →
+  `cyberduck_wheel`。历史 run 目录仍保留旧名 `logs/rsl_rl_ppo/CyberDuck*`，
+  因此前滚 owner YAML 里的 checkpoint 路径继续指向它们。
+  CyberDuck 部署包按机器型号分组：全部部署包与压缩包由 `deploy/cyberduck_*`
+  移入 `deploy/cyberduck-wheel/cyberduck_*`，把 `deploy/cyberduck-leg/` 留给
+  足式型号。包名与包内文件名保持不变；runner 用 `__file__` 定位自身资源，
+  因此只更新了路径引用。
+
+- Replaced four hardcoded macOS absolute paths in
+  `cyberduck_wheel_roll_flat/base.yaml` (action table, roll reference, PPO anchor and
+  recovery checkpoints) with repo-relative paths. `cyberduck_wheel_roll_flat` could
+  not construct an environment on any machine without that iCloud directory; it
+  now builds everywhere the referenced artifacts exist.
+  `cyberduck_wheel_roll_flat/base.yaml` 中四处写死的 macOS 绝对路径（动作表、前滚
+  参考、PPO anchor 与恢复策略 checkpoint）改为仓库相对路径。原先在没有该
+  iCloud 目录的机器上该任务无法构建环境；现在只要对应产物存在即可构建。
+
+### Added / 新增
+
+- Registered the legged CyberDuck variant as an asset-only robot at
+  `src/unilab/assets/robots/cyberduck-leg/` (`cyberduck-leg.xml`,
+  `scene_flat.xml`, `source.urdf`, `source.csv`). It shares the torso, head and
+  5-DoF leg topology with the wheeled variant but ends each leg in a wedge foot
+  pad driven by a position-servo ankle (15 servos, 3.1041 kg, 16 links). The
+  model compiles, holds a static stance on all four foot pads, and carries
+  contact sensors for stance/fall detection. No task is registered yet; the
+  suggested 61/64 observation and 14-position action contract is documented in
+  `docs/cyberduck/cyberduck_tasks_zh.md` §13.
+  足式型号以"仅资产"形式入库到 `src/unilab/assets/robots/cyberduck-leg/`
+  （`cyberduck-leg.xml`、`scene_flat.xml`、`source.urdf`、`source.csv`）。它与
+  轮式共用躯干、头部与 5 DoF 腿拓扑，但每腿末端是位置伺服驱动的楔形足垫
+  （15 个舵机、3.1041 kg、16 个 link）。模型可编译、能四足静立，并带有
+  站姿/跌倒检测接触传感器。尚未注册任务；建议的 61/64 观测与 14 维位置动作
+  契约见 `docs/cyberduck/cyberduck_tasks_zh.md` §13。
+
 ## 1.6.6 (2026-12-03)
 
 ### Added / 新增

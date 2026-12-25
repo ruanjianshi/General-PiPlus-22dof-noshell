@@ -469,7 +469,19 @@ class UFOCommand(CommandTerm):
         self._aux_rewards = self.compute_aux_rewards(current_action, self.a_prev)
         self.a_prev.copy_(current_action)
         self.f.add_(1)
+        # The frame cursor must saturate at its clip's last frame. Episodes are
+        # bounded by ``max_episode_steps`` (500), but the motion library holds
+        # shorter clips, so an unclamped ``f`` runs past ``motion.num_frames``
+        # and ``ref_state`` gathers out of range. SuperMimic clamps the same way.
+        self.f.clamp_max_(self._clip_end_of_current_frame())
         self.ep_step.add_(1)
+
+    def _clip_end_of_current_frame(self) -> torch.Tensor:
+        """Last frame index of the clip each world's cursor currently sits in."""
+        # ``clamp`` (not ``clamp_``) so probing an out-of-range row cannot mutate
+        # the cursor; the caller's own clamp_max_ is the only write.
+        index = self.f.clamp(max=self.motion.num_frames - 1)
+        return self.motion.clip_end[self.motion.clip_id[index]]
 
     def refresh_reset(self, reset_mask: torch.Tensor) -> None:
         del reset_mask

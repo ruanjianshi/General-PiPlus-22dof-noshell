@@ -16,7 +16,7 @@
 | v2 | 侧向专用离地奖励 1.5（|vy|>0.05 门控） | vy 0.011，离地 0.4–0.7% |
 | v3 | 放宽 `upright`（2.0/0.15→0.6/0.30）与 hip_roll posture std（0.15→0.35） | 单腿离地 2.5–4.1%，vy 0.03，开始摔 |
 | v4 | 加 `gait_phase(sin,cos)` 观测 + 相位接触匹配奖励（walk 任务内） | 左腿离地 29.9%，但摔 19 次，wz 成功率 83%→43% |
-| v5 | 拆独立 `CyberDuckSideStepFlat`，6000 iter | 训练 reward 115，**确定性离地 0.00** |
+| v5 | 拆独立 `CyberDuckWheelSideStepFlat`，6000 iter | 训练 reward 115，**确定性离地 0.00** |
 | v6 | 收紧 `track_lin` std 0.12 + 相位奖励只奖"该摆动的脚离地"，3000 iter | reward 98.6，**离地 0.00** |
 
 v6 的奖励分解（站着时，pre-dt）：

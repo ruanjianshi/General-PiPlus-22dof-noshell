@@ -75,12 +75,12 @@ def main() -> None:
         "--base",
         type=Path,
         default=root
-        / "logs/rsl_rl_ppo/CyberDuckRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt",
+        / "logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt",
     )
     parser.add_argument(
         "--out",
         type=Path,
-        default=root / "logs/rsl_rl_ppo/CyberDuckRollFlat/roll_repro/warmstart_single_model0.pt",
+        default=root / "logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/warmstart_single_model0.pt",
     )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()

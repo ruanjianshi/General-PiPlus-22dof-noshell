@@ -44,11 +44,11 @@ _MOTION_CORE_TASKS = frozenset(
 
 _CYBERDUCK_TASKS = frozenset(
     {
-        "CyberDuckStandFlat",
-        "CyberDuckDriveFlat",
-        "CyberDuckSideStepFlat",
-        "CyberDuckStandUpFlat",
-        "CyberDuckRollFlat",
+        "CyberDuckWheelStandFlat",
+        "CyberDuckWheelDriveFlat",
+        "CyberDuckWheelSideStepFlat",
+        "CyberDuckWheelStandUpFlat",
+        "CyberDuckWheelRollFlat",
     }
 )
 

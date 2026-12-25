@@ -6,8 +6,9 @@
 契约驱动、Manager-Based 运行时的基础上，集成了本项目实际使用的机器人任务、
 资产、算法、部署包、测试和文档：
 
-- **CyberDuck V2** 运动/技能任务（站立、驱动、侧移、跌倒起身、前滚），包含
-  PPO 训练与 ONNX 部署包；
+- **CyberDuck** 鸭形双足家族：`cyberduck-wheel` 运动/技能任务（站立、驱动、侧移、
+  跌倒起身、前滚），包含 PPO 训练与 ONNX 部署包；以及仅资产入库的
+  `cyberduck-leg` 足式型号；
 - **高擎 Mini Pi Plus（pi_plus）** 22-DOF 人形机器人资产与 117 段参考动作库；
 - **SuperMimic**（`PiPlusSuperMimic`）世界模型引导的模仿学习训练、评估与渲染；
 - **UFO**（`PiPlusUFO`）多设计行为基础模型移植：FB-CPR-Aux、TeCH、
@@ -20,39 +21,49 @@
 | 路径 | 内容 |
 |---|---|
 | `src/unilab/` | UniLab 运行时、RL 栈、Manager-Based 任务实现 |
-| `src/unilab/tasks/locomotion/cyberduck/` | CyberDuck V2 任务项、前滚/参考动作/对称性辅助 |
+| `src/unilab/tasks/locomotion/cyberduck_wheel/` | CyberDuck 任务项、前滚/参考动作/对称性辅助 |
 | `src/unilab/tasks/supermimic/` | SuperMimic 模型、learner、评估与渲染 |
 | `src/unilab/tasks/UFO/` | UFO 共享核心与 `algorithms/{fb_cpr_aux,tech,ibfm,pbfm}.py` |
-| `src/unilab/assets/robots/` | CyberDuck 与 pi_plus 的 XML/URDF 资产（大网格文件本地保存，已 gitignore） |
-| `src/unilab/assets/motions/pi_plus/` | 117 段 pi_plus 参考动作清单（CSV/NPZ 本地保存，已 gitignore） |
+| `src/unilab/assets/robots/` | CyberDuck（`cyberduck-wheel`、`cyberduck-leg`）与 pi_plus 的 XML/URDF 资产（大网格文件本地保存，已 gitignore） |
+| `src/unilab/assets/motions/` | 参考动作：117 段 `pi_plus` 清单 + `cyberduck-wheel` roulade 片段（大批数据本地保存，已 gitignore） |
 | `src/unilab/conf/ppo/task/cyberduck_*` | CyberDuck Hydra 任务配置 |
 | `src/unilab/conf/supermimic/` | SuperMimic 算法与 `pi_plus_supermimic` 任务配置 |
 | `src/unilab/conf/ufo/` | UFO 算法与 `pi_plus_ufo` 任务配置 |
 | `src/unilab/scripts/` | `train_supermimic.py`、`train_ufo.py` 等训练入口 |
 | `scripts/` | 动作转换与 CyberDuck warmstart 工具 |
-| `deploy/` | CyberDuck 部署包（ONNX、权重、runner、contract、预览视频） |
+| `deploy/` | CyberDuck 部署包，按型号分组（`cyberduck-wheel/`、`cyberduck-leg/`），含 ONNX、权重、runner、contract、预览视频 |
 | `docs/` | 专题文档（`guides/`、`pi_plus/`、`cyberduck/`、`research/`）与 Sphinx 站点 |
 | `tests/` | 任务、环境、资产与边界测试 |
 
 ## 任务与模型扩展
 
-### CyberDuck V2
+### CyberDuck
 
-CyberDuck 是本实验室的轮腿双足机器人平台（踝部通过同步带驱动两个滚轮）。
-已注册任务：
+CyberDuck 是本实验室基于开源 MicroDuck 二次开发的鸭形双足平台。两个型号共用躯干、
+头部与 5 DoF 腿拓扑，但**资产与策略契约彼此独立**：
 
-- `CyberDuckStandFlat`
-- `CyberDuckDriveFlat`
-- `CyberDuckSideStepFlat`
-- `CyberDuckStandUpFlat`
-- `CyberDuckRollFlat`
+| 型号 | 资产目录 | 末端执行器 |
+|---|---|---|
+| `cyberduck-wheel` | `src/unilab/assets/robots/cyberduck-wheel/` | 同步带驱动的两个滚轮（踝为速度伺服） |
+| `cyberduck-leg` | `src/unilab/assets/robots/cyberduck-leg/` | 楔形足垫（踝为位置伺服） |
+
+已注册任务全部跑在 **`cyberduck-wheel`** 上：
+
+- `CyberDuckWheelStandFlat`
+- `CyberDuckWheelDriveFlat`
+- `CyberDuckWheelSideStepFlat`
+- `CyberDuckWheelStandUpFlat`
+- `CyberDuckWheelRollFlat`
+
+`cyberduck-leg` 目前只做资产入库：MJCF 与场景片段可编译、能稳定静立，但尚未注册任务、
+尚未训练；建议的观测/动作契约（61/64 观测、14 个位置动作）见下文文档 §13.4。
 
 通过 UniLab CLI 使用 PPO 训练，例如：
 
 ```bash
-uv run train --algo ppo --task cyberduck_roll_flat --sim mujoco
-uv run train --algo ppo --task cyberduck_side_step_flat --sim mujoco
-uv run train --algo ppo --task cyberduck_standup_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_side_step_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_wheel_standup_flat --sim mujoco
 ```
 
 任务契约、奖励设计、训练历程与实机限制见
@@ -117,13 +128,15 @@ uv run python -m unilab.scripts.train_ufo task=pi_plus_ufo/mujoco \
 
 ## 部署包与预览视频
 
-`deploy/` 下每个部署目录都包含导出策略（`policy.onnx`、权重、runner、
-`contract.json`、`README.md`）以及对应的 `preview.mp4` 预览视频：
+部署包在 `deploy/` 下按**机器型号**分组：`deploy/cyberduck-wheel/`（当前全部
+已交付技能）与预留的 `deploy/cyberduck-leg/`（尚未训练）。每个部署目录都包含
+导出策略（`policy.onnx`、权重、runner、`contract.json`、`README.md`）以及对应的
+`preview.mp4` 预览视频：
 
-- 前滚：`cyberduck_roll_policy_v1`、`cyberduck_roll_ppo_single`、
+- 前滚（`deploy/cyberduck-wheel/`）：`cyberduck_roll_policy_v1`、`cyberduck_roll_ppo_single`、
   `cyberduck_roll_ppo_v1/v2/v3`、`cyberduck_roll_v1`–`v6`（推荐 `v6`）
-- 侧移：`cyberduck_side_step_v1`–`v6`（推荐 `v6`，含 3/4 侧视与正视）
-- 起身：`cyberduck_standup_v1`（含俯卧/仰卧/左右侧卧四个姿态视频）
+- 侧移（`deploy/cyberduck-wheel/`）：`cyberduck_side_step_v1`–`v6`（推荐 `v6`，含 3/4 侧视与正视）
+- 起身（`deploy/cyberduck-wheel/`）：`cyberduck_standup_v1`（含俯卧/仰卧/左右侧卧四个姿态视频）
 
 完整索引与视频直达链接见 [deploy/README.md](deploy/README.md)。
 当前验证范围是 nominal MuJoCo，尚未完成真机验证；上机前请阅读各部署包的
@@ -151,7 +164,7 @@ uv run python -m pytest tests/tasks/test_ufo_pi_plus.py -q
 uv run python -m pytest tests/tasks/test_supermimic_pi_plus.py -q
 
 # CyberDuck 任务配置与运行测试
-uv run python -m pytest tests/envs/locomotion/cyberduck/ -q
+uv run python -m pytest tests/envs/locomotion/cyberduck_wheel/ -q
 ```
 
 部分测试依赖本地机器人资产和转换后的动作文件，资产未就绪时会自动跳过；

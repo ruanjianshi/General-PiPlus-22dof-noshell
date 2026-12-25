@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Evaluate a pi_plus UFO checkpoint on action quality, not loss values.
+
+``unilab.tasks.UFO.evaluate`` only reports checkpoint metadata; it runs no
+rollouts. Loss curves cannot tell whether the policy actually tracks the
+reference motions — SuperMimic taught that lesson twice. This script closes the
+gap: it drives the trained policy in the real environment with expert tracking
+prompts and measures how closely the resulting robot state follows the
+reference clip.
+
+Protocol per clip:
+  * reset the world at frame 0 of the clip,
+  * every control step, rebuild ``z = project(B(s_expert))`` from the expert
+    dataset and step the policy for ``max_steps`` steps,
+  * accumulate root position error, root orientation error, and joint
+    position error against the reference frame.
+
+Output: per-clip and aggregate metrics as JSON.
+
+Usage:
+    uv run scripts/tools/eval_ufo_tracking.py --ckpt <path> [--clips N] [--steps N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+
+ROOT_BODY = "base_link"
+
+
+def _clip_frame_indices(motion, clip_id: int, num: int) -> torch.Tensor:
+    """First ``num`` frame indices of one clip, clamped to its end."""
+    start = int(motion.clip_start[clip_id])
+    end = int(motion.clip_end[clip_id])
+    frames = torch.arange(start, min(start + num, end + 1), dtype=torch.int64)
+    return frames
+
+
+def evaluate_clip(env, agent, expert, motion, clip_id: int, steps: int, device) -> dict:
+    """Roll the policy through one clip and return tracking errors.
+
+    The pi_plus UFO scene declares no body read plan, so ``command.state()``
+    falls back to the reference trajectory itself — comparing against it would
+    always read ~0. The policy-facing ``obs`` vector *is* the real simulator
+    state (``state_components`` of ``self.state()``), so the error is measured
+    in that 50-D space instead: dof_pos (22), dof_vel (22), gravity (3),
+    base_ang_vel (3).
+    """
+    command = env.command_manager.get_term("motion")
+    clip_start = int(motion.clip_start[clip_id])
+    clip_end = int(motion.clip_end[clip_id])
+    horizon = min(steps, clip_end - clip_start + 1)
+
+    # Place the single world at the clip's first frame through the same hook the
+    # command's own reset path uses.
+    env_ids = torch.zeros(1, dtype=torch.int64, device=env.device)
+    command._requested_frames = torch.tensor([clip_start], dtype=torch.int64, device=env.device)
+    command._requested_env_ids = env_ids
+    # ``env.reset`` returns ``(obs_dict, info)``; the step loop only needs the
+    # first observation, so normalise both reset shapes into an obs mapping.
+    reset_out = env.reset(env_ids)
+    if isinstance(reset_out, tuple):
+        obs_dict = reset_out[0]
+    else:
+        obs_dict = reset_out.obs
+    current_obs = obs_dict["obs"].to(device)
+
+    num_joints = command.default_q.shape[-1]
+    joint_err, gravity_err, vel_err = [], [], []
+
+    for _ in range(horizon):
+        # The reference frame the environment itself is tracking this step.
+        frame = command.f.clone()
+        expert_obs = {key: value.to(device) for key, value in expert.obs_at(frame.cpu()).items()}
+        z = agent.tracking_z(expert_obs)
+
+        policy_obs = {
+            "state": current_obs,
+            "privileged_state": command.privileged_obs().to(device),
+            "last_action": command.a_prev.to(device),
+            "history_actor": torch.zeros(1, 288, device=device),
+        }
+        action = agent.act(policy_obs, z, mean=True)
+        stepped = env.step(action)
+        stepped_obs = stepped.obs if hasattr(stepped, "obs") else stepped[0]
+
+        # Compare the stepped simulator state with the reference at the same frame.
+        obs = stepped_obs["obs"][0].to(device)
+        current_obs = stepped_obs["obs"].to(device)
+        ref_p, ref_R, _, _, ref_q, ref_qd = motion.ref_state(frame.to(motion.device))
+        sim_q = obs[:num_joints]
+        sim_grav = obs[2 * num_joints : 2 * num_joints + 3]
+        sim_vel = obs[2 * num_joints + 3 :]
+        # Reference gravity in the base frame: the world "up" axis rotated in.
+        ref_grav = ref_R[0].transpose(-1, -2)[:, 2] * -1.0
+        joint_err.append(float(((sim_q - ref_q[0].to(device)) ** 2).mean()))
+        gravity_err.append(float(((sim_grav - ref_grav.to(device)) ** 2).sum()))
+        vel_err.append(float(((obs[num_joints : 2 * num_joints] - ref_qd[0].to(device)) ** 2).mean()))
+
+    return {
+        "clip": motion.names[clip_id],
+        "frames": int(horizon),
+        "joint_pos_mse": sum(joint_err) / len(joint_err),
+        "joint_vel_mse": sum(vel_err) / len(vel_err),
+        "gravity_mse": sum(gravity_err) / len(gravity_err),
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ckpt", required=True)
+    parser.add_argument("--backend", default="mjwarp")
+    parser.add_argument("--num_clips", type=int, default=12,
+                        help="evaluate this many clips spread across the library")
+    parser.add_argument("--steps", type=int, default=200, help="steps per clip")
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--output", default=None)
+    args = parser.parse_args(argv)
+
+    from hydra import compose, initialize_config_dir
+    from hydra.core.global_hydra import GlobalHydra
+
+    from unilab.base.config_adapter import EnvConfigAdapter, create_env
+    from unilab.tasks.UFO.trainer import build_expert_dataset, load_ufo_agent
+    from unilab.training import ensure_registries
+
+    root = Path.cwd()
+    ensure_registries()
+    device = torch.device(args.device)
+
+    agent, _payload = load_ufo_agent(args.ckpt, device=device)
+
+    GlobalHydra.instance().clear()
+    with initialize_config_dir(config_dir=str(root / "src/unilab/conf/ufo"), version_base="1.3"):
+        cfg = compose(
+            "config",
+            overrides=[
+                f"task=pi_plus_ufo/{args.backend}",
+                "algo.num_envs=1",
+                "training.device=" + args.device,
+            ],
+        )
+    override = EnvConfigAdapter(cfg, root_dir=root).build_task_env_cfg_override()
+    env = create_env(cfg, num_envs=1, env_cfg_override=override)
+
+    try:
+        command = env.command_manager.get_term("motion")
+        motion = command.motion
+        expert = build_expert_dataset(
+            motion.to("cpu"), command.kin.to("cpu"), command.default_q[0].detach().to("cpu")
+        )
+
+        total = motion.num_clips if hasattr(motion, "num_clips") else len(motion.names)
+        picks = [int(i * total / args.num_clips) for i in range(args.num_clips)]
+        results = []
+        for clip_id in picks:
+            result = evaluate_clip(env, agent, expert, motion, clip_id, args.steps, device)
+            results.append(result)
+            print(json.dumps(result, ensure_ascii=False), flush=True)
+
+        summary = {
+            "checkpoint": args.ckpt,
+            "clips_evaluated": len(results),
+            "steps_per_clip": args.steps,
+            "mean_joint_pos_mse": sum(r["joint_pos_mse"] for r in results) / len(results),
+            "mean_joint_vel_mse": sum(r["joint_vel_mse"] for r in results) / len(results),
+            "mean_gravity_mse": sum(r["gravity_mse"] for r in results) / len(results),
+            "per_clip": results,
+        }
+        text = json.dumps(summary, indent=2, ensure_ascii=False)
+        print(text)
+        if args.output:
+            Path(args.output).write_text(text, encoding="utf-8")
+    finally:
+        env.close()
+        env.backend.close()
+
+
+if __name__ == "__main__":
+    main()

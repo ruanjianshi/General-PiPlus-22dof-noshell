@@ -21,7 +21,7 @@ src/unilab/assets/robots/pi_plus/
 - `legged_lab/assets/hightorque/pi_plus/pi_plus.urdf`
 - `legged_lab/assets/hightorque/pi_plus/meshes/*.STL`
 
-命名约定与 g1/go2/cyberduck 一致：场景与 keyframe 只写在 `scene_flat.xml`。
+命名约定与 g1/go2/cyberduck-wheel/cyberduck-leg 一致：场景与 keyframe 只写在 `scene_flat.xml`。
 本地样机资产未登记 `hub.ROBOT_ASSET_SPECS`（该表只服务 Hugging Face 托管机器人）。
 
 ## 2. 机器人事实

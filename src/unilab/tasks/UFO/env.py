@@ -9,6 +9,7 @@ from unilab.base.cpu_runtime import apply_cpu_confinement
 from unilab.base.entity import EntityCfg
 from unilab.envs.manager_based_rl_env import ManagerBasedRlEnv, ManagerBasedRlEnvCfg
 
+from .mjwarp_interval import install_mjwarp_interval_drain
 from .robot import COLLISION_GEOM_NAMES
 
 SUPPORTED_BACKENDS = ("mjwarp", "mujoco", "motrix")
@@ -39,6 +40,10 @@ def make_ufo_env(
     if cfg.fixed_model_variants is not None:
         raise ValueError("UFO does not support fixed model variants")
     apply_cpu_confinement(cfg.cpu_ids)
+    if backend_type == "mjwarp":
+        # The UFO push term emits two bare device-tensor ops, which the mjwarp
+        # interval guard rejects while a tensor step is pending. Drain instead.
+        install_mjwarp_interval_drain()
     backend = create_backend(
         backend_type,
         cfg.scene,

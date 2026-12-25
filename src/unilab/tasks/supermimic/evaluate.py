@@ -383,8 +383,16 @@ def watch(
     poll_seconds: float = 60.0,
     success_threshold: float | None = 0.82,
     once: bool = False,
+    ckpt_every: int = 2000,
 ) -> dict | None:
-    """Evaluate new 2000-iteration checkpoints, optionally returning after one scan."""
+    """Evaluate new checkpoints, optionally returning after one scan.
+
+    ``ckpt_every`` must match the training run's ``algo.ckpt_every``; it is the
+    checkpoint stride the watcher looks for (2000 by default, matching the
+    historical runs). ``every`` then subsamples those strides.
+    """
+    if ckpt_every <= 0:
+        raise ValueError("ckpt_every must be positive")
     if every <= 0:
         raise ValueError("every must be positive")
     if poll_seconds < 0:
@@ -404,9 +412,9 @@ def watch(
         checkpoints = sorted(run_dir.glob("ckpt_*.pt"), key=_checkpoint_iteration)
         for checkpoint_path in checkpoints:
             iteration = _checkpoint_iteration(checkpoint_path)
-            if iteration in evaluated or iteration % 2000 != 0:
+            if iteration in evaluated or iteration % ckpt_every != 0:
                 continue
-            if (iteration // 2000) % every != 0:
+            if (iteration // ckpt_every) % every != 0:
                 continue
             checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
             started = time.monotonic()
@@ -534,6 +542,13 @@ def _argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start_paused", action="store_true")
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--watch", action="store_true")
+    parser.add_argument(
+        "--ckpt_every",
+        type=int,
+        default=2000,
+        help="checkpoint stride of the training run (algo.ckpt_every); the watcher "
+        "only evaluates iteration numbers divisible by this",
+    )
     parser.add_argument("--every", type=int, default=1)
     parser.add_argument("--poll_seconds", type=float, default=60.0)
     parser.add_argument("--success_threshold", type=float, default=0.82)
@@ -595,6 +610,7 @@ def main(argv: list[str] | None = None) -> None:
             poll_seconds=args.poll_seconds,
             success_threshold=args.success_threshold,
             once=not args.watch,
+            ckpt_every=args.ckpt_every,
         )
     finally:
         # The rollouts run under inference mode, and UniLab's termination manager

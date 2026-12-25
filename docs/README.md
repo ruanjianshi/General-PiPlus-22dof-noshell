@@ -25,13 +25,15 @@
 | [pi_plus 资产说明](pi_plus/pi_plus_asset_zh.md) | 高擎 Mini Pi Plus 22-DOF 资产、参考动作库、URDF/MJCF 差异审计 |
 | [SuperMimic pi_plus 移植](pi_plus/supermimic_pi_plus_zh.md) | SuperMimic 架构、训练/评估/渲染、配置与限制 |
 | [SuperMimic 10h 训练评估与问题记录](pi_plus/supermimic_10h_eval_issues_zh.md) | 2048-env 长训最终评估、失败片段与待排查问题 |
+| [SuperMimic 网络放大指南](pi_plus/supermimic_scaling_zh.md) | 参数量/显存/时间实测、M4 16GB 下的放大方案与取舍 |
+| [SuperMimic 失败片段根因分析](pi_plus/supermimic_failure_rootcause_zh.md) | 对照上游机制定位 14 段失败原因，含完整训练指令 |
 | [UFO 多设计移植](pi_plus/ufo_pi_plus_zh.md) | RoboParty UFO：FB-CPR-Aux、TeCH、I-BFM LOGO、P-BFM 组件与配置 |
 
 ### CyberDuck（`docs/cyberduck/`）
 
 | 文档 | 内容 |
 |------|------|
-| [CyberDuck 任务总览](cyberduck/cyberduck_tasks_zh.md) | 任务矩阵、观测/动作契约、部署包与历史记录 |
+| [CyberDuck 任务总览](cyberduck/cyberduck_tasks_zh.md) | 任务矩阵、观测/动作契约、部署包与历史记录；§13 为足式型号 `cyberduck-leg` 的资产与契约 |
 | [前滚训练记录](cyberduck/cyberduck_roll_training_zh.md) | Forward-roll 任务、训练演化与部署版本 v1–v6 / PPO |
 | [相位门控 PPO v3](cyberduck/cyberduck_phase_gated_ppo_v3_zh.md) | 三阶段权重/分支门控前滚策略 v3 记录 |
 | [侧移训练记录](cyberduck/cyberduck_side_step_training_zh.md) | Side-Step 任务、奖励设计、v1–v6 复盘与最终模型 |
