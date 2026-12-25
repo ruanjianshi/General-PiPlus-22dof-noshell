@@ -144,3 +144,6 @@ log/
 # Conversation transcripts copied by scripts/tools/session_sync.sh — these
 # contain the full conversation, including any credentials shown in it.
 .claude-sessions/
+
+# Rendered prompt-comparison videos (reproducible via scripts/tools/render_ufo_prompts.py)
+render/

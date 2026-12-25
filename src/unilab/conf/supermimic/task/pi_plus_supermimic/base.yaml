@@ -141,7 +141,7 @@ env:
       # 契约；采样器按 bin 自适应选 (clip, frame)，单个 episode 只在一条片段内
       # 推进到 clip_end。
       motion_files:
-        # 动作库共 117 段：AMP 35 + GMR LAFAN1 77 + BeyondMimic 5。
+        # 132 clips: AMP + GMR LAFAN1 + BeyondMimic + extra GMR retargets.
         - src/unilab/assets/motions/pi_plus/csv/bm_dance1_subject2.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_fall_and_recover.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_getup_prone.csv
@@ -262,6 +262,18 @@ env:
         - src/unilab/assets/motions/pi_plus/csv/zh_zouyouzhuan.csv
         - src/unilab/assets/motions/pi_plus/csv/zh_zouzuozhuan.csv
         - src/unilab/assets/motions/pi_plus/csv/zh_zuoyi.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_backward_3306-3354.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_left_shift_14-92.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_right_shift_12-92.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_spin_1612-1854.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_walk_left_3359-3607.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_cut_walk_right_2750-2896.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_hi_right_big_kick.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_hi_right_small_kick.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_jump_pi_plus_jump1.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_jump_pi_plus_jump2.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_loco_left_shift.csv
+        - src/unilab/assets/motions/pi_plus/csv/xt_loco_right_shift.csv
   events:
     startup_context:
       _target_: unilab.managers.EventTermCfg
