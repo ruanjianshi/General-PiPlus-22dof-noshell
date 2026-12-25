@@ -1,6 +1,6 @@
 > **REJECTED (2026-12-18):** v4 is NOT a correct forward roll. During steps ~14-32 the robot dives prone/flat onto the ground (root z 0.03-0.075 m, body up-z ~0, no head-top pivot), then hinges over later; it must not be deployed or treated as a head-pivot forward roll. Kept only as an audit artifact while the correct head-top-pivot roll is re-optimized.
 
-# CyberDuck V2 forward-roll deployment package (v4, smoothness iteration)
+# CyberDuck Wheel forward-roll deployment package (v4, smoothness iteration)
 
 v4 supersedes v3. It keeps the true over-the-head forward roll, inversion,
 head-top contact and four-wheel HOME stand, and substantially improves motion

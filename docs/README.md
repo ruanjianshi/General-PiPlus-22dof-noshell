@@ -28,6 +28,7 @@
 | [SuperMimic 网络放大指南](pi_plus/supermimic_scaling_zh.md) | 参数量/显存/时间实测、M4 16GB 下的放大方案与取舍 |
 | [SuperMimic 失败片段根因分析](pi_plus/supermimic_failure_rootcause_zh.md) | 对照上游机制定位 14 段失败原因，含完整训练指令 |
 | [UFO 多设计移植](pi_plus/ufo_pi_plus_zh.md) | RoboParty UFO：FB-CPR-Aux、TeCH、I-BFM LOGO、P-BFM 组件与配置 |
+| [UFO 训练失败诊断与消融](pi_plus/ufo_training_diagnosis_zh.md) | 动作饱和根因、归一化评估指标、reg_coeff 消融结果 |
 
 ### CyberDuck（`docs/cyberduck/`）
 

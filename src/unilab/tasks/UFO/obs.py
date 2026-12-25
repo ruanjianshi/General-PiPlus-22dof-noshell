@@ -227,7 +227,20 @@ class HistoryBuffer:
             return
         if env_ids.numel() == 0:
             return
-        selected = frame[env_ids] if frame.shape[0] == self.frames.shape[0] else frame
+        # Either a full-width frame (index it) or one row per ``env_ids`` entry
+        # (already selected). The count check is exact: a narrow payload whose
+        # length happens to differ from both is a caller bug, not something to
+        # silently broadcast.
+        rows = frame.shape[0]
+        if rows == self.frames.shape[0]:
+            selected = frame[env_ids]
+        elif rows == env_ids.numel():
+            selected = frame
+        else:
+            raise ValueError(
+                f"history frame must have {self.frames.shape[0]} rows or "
+                f"{env_ids.numel()} selected rows, got {rows}"
+            )
         shifted = self.frames[env_ids, :-1].clone()
         self.frames[env_ids, 1:] = shifted
         self.frames[env_ids, 0] = selected

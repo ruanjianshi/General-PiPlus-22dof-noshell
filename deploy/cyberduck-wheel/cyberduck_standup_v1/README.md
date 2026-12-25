@@ -1,4 +1,4 @@
-# CyberDuck V2 跌倒自启站立（StandUp）部署包 v1
+# CyberDuck Wheel 跌倒自启站立（StandUp）部署包 v1
 
 来源：
 - 恢复策略：`CyberDuckStandUpFlat` run `2026-12-16_05-34-06_mujoco`，`model_18000.pt`（v26 漂移细化；单策略 stand=0.92, drift=0.21 m）；
@@ -14,7 +14,7 @@
 | `cyberduck_standup_policy.py` | 参考部署封装（numpy + onnxruntime）：维护 `mode/streak`、拼装 59 维观测、14 维动作解码、head_roll 保持 HOME；含自测 |
 | `README.md` | 本文件 |
 
-自测：`python deploy/cyberduck_standup_v1/cyberduck_standup_policy.py`
+自测：`python deploy/cyberduck-wheel/cyberduck_standup_v1/cyberduck_standup_policy.py`
 
 ## 设计说明（混合策略为什么这样）
 
@@ -70,14 +70,14 @@ r_hip_yaw 0, r_hip_roll 0, r_hip_pitch 1.134464, r_calf -1.151917, r_ankle 0`。
 ## 使用示例
 
 ```bash
-cd deploy/cyberduck_standup_v1
+cd deploy/cyberduck-wheel/cyberduck_standup_v1
 python cyberduck_standup_policy.py          # 自测
 ```
 
 ```python
 from cyberduck_standup_policy import CyberDuckStandUpPolicy, projected_gravity_from_quaternion_wxyz
 
-policy = CyberDuckStandUpPolicy("deploy/cyberduck_standup_v1")
+policy = CyberDuckStandUpPolicy("deploy/cyberduck-wheel/cyberduck_standup_v1")
 policy.reset()
 # 50 Hz 循环
 out = policy.step(

@@ -1,4 +1,4 @@
-# CyberDuck V2 forward-roll deployment package (v3, smooth iteration)
+# CyberDuck Wheel forward-roll deployment package (v3, smooth iteration)
 
 v3 supersedes v2 and keeps everything v2 got right (true over-the-head roll,
 genuine inversion, head-top contact, four-wheel HOME recovery, heading

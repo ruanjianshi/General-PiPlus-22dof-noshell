@@ -47,16 +47,19 @@ CyberDuck 是本实验室基于开源 MicroDuck 二次开发的鸭形双足平�
 | `cyberduck-wheel` | `src/unilab/assets/robots/cyberduck-wheel/` | 同步带驱动的两个滚轮（踝为速度伺服） |
 | `cyberduck-leg` | `src/unilab/assets/robots/cyberduck-leg/` | 楔形足垫（踝为位置伺服） |
 
-已注册任务全部跑在 **`cyberduck-wheel`** 上：
+已注册任务按型号分组：
 
-- `CyberDuckWheelStandFlat`
-- `CyberDuckWheelDriveFlat`
-- `CyberDuckWheelSideStepFlat`
-- `CyberDuckWheelStandUpFlat`
-- `CyberDuckWheelRollFlat`
+- **`cyberduck-wheel`**：`CyberDuckWheelStandFlat`、`CyberDuckWheelDriveFlat`、
+  `CyberDuckWheelSideStepFlat`、`CyberDuckWheelStandUpFlat`、`CyberDuckWheelRollFlat`
+- **`cyberduck-leg`**：`CyberDuckLegStandFlat`、`CyberDuckLegWalkFlat`
 
-`cyberduck-leg` 目前只做资产入库：MJCF 与场景片段可编译、能稳定静立，但尚未注册任务、
-尚未训练；建议的观测/动作契约（61/64 观测、14 个位置动作）见下文文档 §13.4。
+`cyberduck-leg`（足式）现有两个已注册任务：
+
+- `CyberDuckLegStandFlat` —— 保持蹲姿站立
+- `CyberDuckLegWalkFlat` —— 速度指令行走
+
+它的契约与轮式不同（61/64 观测、14 个位置动作，含踝关节），**两个型号的 checkpoint
+不能互换**；详见下文文档 §13.4。
 
 通过 UniLab CLI 使用 PPO 训练，例如：
 

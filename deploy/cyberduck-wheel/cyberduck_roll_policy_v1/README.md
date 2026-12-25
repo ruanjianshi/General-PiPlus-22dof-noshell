@@ -1,4 +1,4 @@
-# CyberDuck V2 trained forward-roll policy v1
+# CyberDuck Wheel trained forward-roll policy v1
 
 This package replaces the v6 open-loop 120-step action table with a **trained
 closed-loop neural policy** (`obs[1,59] -> action[1,14]` at 50 Hz):

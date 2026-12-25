@@ -9,6 +9,7 @@ __unilab_registry_modules__ = (
     "unilab.tasks.locomotion.go2",
     "unilab.tasks.locomotion.g1",
     "unilab.tasks.locomotion.cyberduck_wheel",
+    "unilab.tasks.locomotion.cyberduck_leg",
     "unilab.tasks.motion_tracking.g1",
     "unilab.tasks.supermimic.registry",
     "unilab.tasks.UFO.registry",

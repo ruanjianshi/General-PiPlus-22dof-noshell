@@ -1,6 +1,6 @@
 # CyberDuck 侧移 Waypoint 导航点回放
 
-来源：`CyberDuckSideStepFlat` 最终模型 `model_28500.pt`（与 `deploy/cyberduck_side_step_v1/policy.onnx`
+来源：`CyberDuckSideStepFlat` 最终模型 `model_28500.pt`（与 `deploy/cyberduck-wheel/cyberduck_side_step_v1/policy.onnx`
 权重一致）在 MuJoCo 名义环境中闭环录制，控制频率 **50 Hz**（`dt=0.02 s`），每个文件 200 个点（4.0 s）。
 
 ## 文件
@@ -39,4 +39,4 @@
 ## 重新生成
 
 生成脚本（开发机）：`/tmp/cyberduck_eval/make_side_step_waypoints.py`；也可直接使用
-`deploy/cyberduck_side_step_v1/cyberduck_side_step_policy.py` 做闭环实机控制（推荐优先闭环）。
+`deploy/cyberduck-wheel/cyberduck_side_step_v1/cyberduck_side_step_policy.py` 做闭环实机控制（推荐优先闭环）。

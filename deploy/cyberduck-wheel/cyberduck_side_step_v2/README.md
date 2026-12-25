@@ -1,4 +1,4 @@
-# CyberDuck V2 侧向移动（Side-Step）v2 对称校准模型
+# CyberDuck Wheel 侧向移动（Side-Step）v2 对称校准模型
 
 来源：PPO 最终模型 `logs/rsl_rl_ppo/CyberDuckSideStepFlat/2026-12-14_08-18-29_mujoco/model_28500.pt`。
 本版本是围绕该 PPO 策略的确定性对称/零指令校准模型（仍是单个闭环 ONNX `59 -> 10`，没有开环动作表）。

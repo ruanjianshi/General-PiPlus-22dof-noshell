@@ -1,4 +1,4 @@
-"""Reference deployment runner for the CyberDuck V2 stand-up hybrid policy.
+"""Reference deployment runner for the CyberDuck Wheel stand-up hybrid policy.
 
 Self-contained: requires only ``numpy`` and ``onnxruntime``. The ONNX graph
 contains two deterministic actor MLPs (a fall-recovery policy and the four-roller
@@ -141,7 +141,9 @@ def projected_gravity_from_quaternion_wxyz(quat_wxyz: Sequence[float]) -> np.nda
     return (rotation.T @ np.array([0.0, 0.0, -1.0], dtype=np.float64)).astype(np.float32)
 
 
-def _as_mapping(value: Mapping[str, float] | Sequence[float], names: Sequence[str]) -> dict[str, float]:
+def _as_mapping(
+    value: Mapping[str, float] | Sequence[float], names: Sequence[str]
+) -> dict[str, float]:
     if isinstance(value, Mapping):
         return {name: float(value[name]) for name in names}
     array = np.asarray(value, dtype=np.float64).reshape(-1)
@@ -153,7 +155,12 @@ def _as_mapping(value: Mapping[str, float] | Sequence[float], names: Sequence[st
 class CyberDuckStandUpPolicy:
     """Reference wrapper for the 14-D CyberDuck stand-up hybrid deployment."""
 
-    def __init__(self, package_dir: str | Path | None = None, *, wheel_velocity_limit: float = WHEEL_VELOCITY_LIMIT):
+    def __init__(
+        self,
+        package_dir: str | Path | None = None,
+        *,
+        wheel_velocity_limit: float = WHEEL_VELOCITY_LIMIT,
+    ):
         package = Path(package_dir) if package_dir is not None else Path(__file__).resolve().parent
         self.package_dir = package
         model_path = package / "policy.onnx"
@@ -187,7 +194,9 @@ class CyberDuckStandUpPolicy:
             [positions[name] - DEFAULT_JOINT_POSITION[name] for name in OBS_JOINT_POS_ORDER],
             dtype=np.float32,
         )
-        obs_joint_vel = np.array([velocities[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32)
+        obs_joint_vel = np.array(
+            [velocities[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32
+        )
         obs = np.concatenate(
             (
                 gyro,
@@ -195,9 +204,9 @@ class CyberDuckStandUpPolicy:
                 obs_joint_pos,
                 obs_joint_vel,
                 self._last_action,
-                np.zeros(3, dtype=np.float32),   # twist command
-                np.zeros(4, dtype=np.float32),   # head_pose command
-                np.zeros(6, dtype=np.float32),   # body_pose command
+                np.zeros(3, dtype=np.float32),  # twist command
+                np.zeros(4, dtype=np.float32),  # head_pose command
+                np.zeros(6, dtype=np.float32),  # body_pose command
             )
         ).astype(np.float32)
         if obs.shape != (OBS_DIM,):
@@ -279,7 +288,9 @@ def _selftest() -> None:
     assert contract["onnx"]["inputs"][0]["shape"] == [1, OBS_DIM]
     assert contract["onnx"]["outputs"][0]["shape"] == [1, ACTION_DIM]
     policy = CyberDuckStandUpPolicy(package)
-    posture = np.array([DEFAULT_JOINT_POSITION[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32)
+    posture = np.array(
+        [DEFAULT_JOINT_POSITION[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32
+    )
     output = None
     for _ in range(4):
         output = policy.step(
@@ -294,9 +305,18 @@ def _selftest() -> None:
     assert len(output["joint_position_targets"]) == 12
     assert len(output["wheel_velocity_targets"]) == 2
     print("selftest ok")
-    print("obs shape:", output["observation"].shape, "raw action shape:", output["raw_action"].shape)
+    print(
+        "obs shape:", output["observation"].shape, "raw action shape:", output["raw_action"].shape
+    )
     print("raw action:", np.round(output["raw_action"], 4).tolist())
-    print("head_roll target:", output["head_roll_target"], "mode:", output["mode"], "streak:", output["streak"])
+    print(
+        "head_roll target:",
+        output["head_roll_target"],
+        "mode:",
+        output["mode"],
+        "streak:",
+        output["streak"],
+    )
 
 
 if __name__ == "__main__":

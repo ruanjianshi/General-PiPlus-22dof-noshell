@@ -142,6 +142,7 @@ class UFOCommand(CommandTerm):
             index for index, name in enumerate(self.body_names) if name not in FOOT_BODIES
         )
         self.default_q = self.robot.data.default_joint_pos(device).clone()
+        self._read_phase_bound = False
         if self.default_q.shape != (self.num_envs, NUM_JOINTS):
             raise ValueError(
                 f"UFO default joint positions have shape {self.default_q.shape}; "
@@ -224,12 +225,31 @@ class UFOCommand(CommandTerm):
     def aux_reward_names(self) -> tuple[str, ...]:
         return AUX_REWARD_NAMES
 
+    @property
+    def tensor_body_names(self) -> tuple[str, ...]:
+        """Declare the root body read, so the packed read phase covers the robot.
+
+        Without this the Manager compiles no read plan and ``state()`` silently
+        falls back to ``motion.ref_state``, which feeds the *reference* trajectory
+        to the policy and the aux rewards as if it were simulation state.
+        """
+        return (ROOT_BODY,)
+
+    def bind_read_phase(self) -> None:
+        read_plan = self._env.scene.read_plan
+        if read_plan is None:
+            raise RuntimeError("UFO requires the compiled scene tensor read plan")
+        read_plan.refresh()
+        self._read_phase_bound = True
+
     def state(self):
         """Return ``(root_p, root_R, root_v, root_w, joint_pos, joint_vel)``."""
         read_plan = getattr(self._env.scene, "read_plan", None)
         if read_plan is None or not read_plan.ready:
+            if self._read_phase_bound:
+                raise RuntimeError("UFO requires a refreshed scene tensor read phase")
             return self.motion.ref_state(self.f)
-        body = read_plan.body_tensor_view(self.robot, (ROOT_BODY,))
+        body = read_plan.body_tensor_view(self.robot, self.tensor_body_names)
         joint = read_plan.joint_tensor_view(self.robot)
         return (
             body.pos_w[:, 0] - self._env_origins,

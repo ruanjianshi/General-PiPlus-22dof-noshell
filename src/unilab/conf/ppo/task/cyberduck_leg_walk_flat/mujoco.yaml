@@ -1,0 +1,13 @@
+# @package _global_
+# MuJoCo owner for the CyberDuck Leg velocity (walking) task.
+defaults:
+  - /task/cyberduck_leg_walk_flat/base
+  - _self_
+
+training:
+  task_name: CyberDuckLegWalkFlat
+  sim_backend: mujoco
+play_profile:
+  enabled: true
+  env:
+    render_spacing: 2.0

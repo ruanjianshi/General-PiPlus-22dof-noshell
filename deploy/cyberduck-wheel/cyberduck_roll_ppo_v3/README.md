@@ -1,4 +1,4 @@
-# CyberDuck V2 forward-roll PPO policy v3 (phase-gated PPO expert mixture)
+# CyberDuck Wheel forward-roll PPO policy v3 (phase-gated PPO expert mixture)
 
 This package delivers the v3 forward-roll policy that **completes the strict
 head-pivot forward roll and settles to the four-wheel HOME drive pose**. It is a

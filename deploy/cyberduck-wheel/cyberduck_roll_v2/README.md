@@ -1,4 +1,4 @@
-# CyberDuck V2 forward-roll deployment package (v2)
+# CyberDuck Wheel forward-roll deployment package (v2)
 
 v2 supersedes the withdrawn `cyberduck_roll_v1` package (v1's roll360 metric was
 inflated by an accumulator exploit; its trunk never actually inverted). v2

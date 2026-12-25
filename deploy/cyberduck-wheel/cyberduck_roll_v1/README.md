@@ -1,6 +1,6 @@
 > **已撤回 / WITHDRAWN（2026-12-17 20:00）**：本包对应旧版“点头/蹭地 + 门控站姿”策略，真实躯干俯仰仅约 -61°..+136°，从未越过 180° 倒立，也未完成 360° 前滚；旧 `roll360/head latch` 指标来自可被来回晃动刷高的累加器缺陷。请勿使用本包作为前滚模型；以修正后的 `CyberDuckRollFlat` 任务重训练结果为准。
 
-# CyberDuck V2 前滚模型（cyberduck_roll_v1）
+# CyberDuck Wheel 前滚模型（cyberduck_roll_v1）
 
 从直立 HOME 姿态前倾收头 → 头部平顶/背部过顶翻滚一整圈 → 站姿策略接管回到四轮 HOME 站姿。
 

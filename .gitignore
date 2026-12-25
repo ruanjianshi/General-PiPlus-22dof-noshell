@@ -79,6 +79,11 @@ src/unilab/assets/motions/g1/flip_npz
 # Mini Pi Plus reference motions converted from Mini-Pi-Plus_AMP (manifest is tracked)
 src/unilab/assets/motions/pi_plus/csv/
 src/unilab/assets/motions/pi_plus/npz/
+# Upstream sources and conversion intermediates; `raw/README.md` records their
+# provenance and the promoted clips live in csv/ + npz/ via manifest.json.
+src/unilab/assets/motions/pi_plus/raw/
+# Large pre-baked action libraries (~782 MB of JSON); pulled on demand, not tracked.
+src/unilab/assets/actions/
 
 # Robot mesh assets (downloaded from HF at runtime)
 src/unilab/assets/bots/
@@ -86,8 +91,10 @@ src/unilab/assets/robots/g1/assets/
 src/unilab/assets/robots/g1/textures/
 src/unilab/assets/robots/go2/assets/
 src/unilab/assets/robots/sharpa_wave/meshes/
-# CyberDuck is a local lab robot; its meshes are staged on disk, not hosted on HF.
-src/unilab/assets/robots/cyberduck/assets/
+# CyberDuck is a local lab robot family (wheeled + legged); its meshes are
+# staged on disk, not hosted on HF.
+src/unilab/assets/robots/cyberduck-wheel/assets/
+src/unilab/assets/robots/cyberduck-leg/assets/
 # Mini Pi Plus is a local lab robot ported from HighTorque Mini-Pi-Plus_AMP.
 src/unilab/assets/robots/pi_plus/assets/
 
@@ -131,3 +138,9 @@ APPO_HARDWARE_TIMING_ANALYSIS.md
 
 # Training log artifacts (checkpoints, ONNX exports)
 log/
+
+# Claude Code (project settings and local transcript backups)
+.claude/
+# Conversation transcripts copied by scripts/tools/session_sync.sh — these
+# contain the full conversation, including any credentials shown in it.
+.claude-sessions/

@@ -4880,11 +4880,12 @@ class Entity:
                 f"EventManager term '{term_name}' root velocity delta must be finite floating data"
             )
         device = self._interval_operand_device()
+        # Interval terms sample on the Manager generator device, which follows
+        # the env device; the operand target may sit elsewhere (a host-bound
+        # backend view). The plan owns that move, so normalize here instead of
+        # failing closed on what is a valid cross-device operand.
         if values.device != device:
-            raise ValueError(
-                f"EventManager term '{term_name}' root velocity delta must live on "
-                f"{device}; got {values.device}"
-            )
+            values = values.to(device=device, dtype=torch.float32)
         assert self._root_body_ids is not None
         delta = torch.zeros(
             (self._backend.num_envs, len(self._root_body_ids), 3),

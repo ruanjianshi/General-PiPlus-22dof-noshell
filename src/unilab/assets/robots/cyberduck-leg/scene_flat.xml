@@ -1,0 +1,105 @@
+<mujoco model="cyberduck-leg flat scene">
+  <include file="cyberduck-leg.xml"/>
+
+  <statistic center="0 0 0.20" extent="0.35"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.1 0.1 0.1" specular="0.9 0.9 0.9"/>
+    <map fogstart="100.0" fogend="300.0"/>
+    <rgba haze="0.75 0.75 0.77 1"/>
+    <global azimuth="140" elevation="-20"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.55 0.55 0.57" rgb2="0.55 0.55 0.57"
+      width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" rgb1="0.62 0.62 0.63"
+      rgb2="0.49 0.49 0.51" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="1.25 1.25"
+      reflectance="0.0"/>
+  </asset>
+
+  <worldbody>
+    <geom name="floor" size="0 0 0.05" type="plane" material="groundplane" condim="3"
+      friction="0.9 0.005 0.0001"/>
+  </worldbody>
+
+  <sensor>
+    <!-- One contact sensor per foot: the two soles are the stance signal this
+         robot has (the wheeled sibling uses four roller contacts instead). -->
+    <contact name="l_foot_contact" geom1="floor" geom2="l_foot_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="r_foot_contact" geom1="floor" geom2="r_foot_geom" data="found" num="1"
+      reduce="mindist"/>
+    <!-- Privileged training-only force channels. -->
+    <contact name="l_foot_force" geom1="floor" geom2="l_foot_geom" data="force" num="1"
+      reduce="mindist"/>
+    <contact name="r_foot_force" geom1="floor" geom2="r_foot_geom" data="force" num="1"
+      reduce="mindist"/>
+    <!-- Body-ground contacts used by fall detection and self-righting tasks. -->
+    <contact name="base_contact_0" geom1="floor" geom2="base_geom_0" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="base_contact_1" geom1="floor" geom2="base_geom_1" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="base_contact_6" geom1="floor" geom2="base_geom_6" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="base_contact_8" geom1="floor" geom2="base_geom_8" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="l_calf_contact" geom1="floor" geom2="l_calf_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="r_calf_contact" geom1="floor" geom2="r_calf_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="l_hip_pitch_contact" geom1="floor" geom2="l_hip_pitch_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="r_hip_pitch_contact" geom1="floor" geom2="r_hip_pitch_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="neck_contact" geom1="floor" geom2="neck_pitch_geom" data="found" num="1"
+      reduce="mindist"/>
+    <contact name="head_contact" geom1="floor" geom2="head_roll_geom" data="found" num="1"
+      reduce="mindist"/>
+  </sensor>
+
+  <keyframe>
+    <!-- Straight-leg stand: all joints zero, both sole pads on the floor at
+         base z = 0.2080. Spawn with 4 mm clearance. Task keyframes belong in
+         this scene fragment, never in cyberduck-leg.xml. -->
+    <key name="stand"
+      qpos="
+      0 0 0.2120
+      1 0 0 0
+      0 0 0 0 0 0 0 0 0 0
+      0 0 0 0
+      "
+      ctrl="
+      0 0 0 0 0
+      0 0 0 0 0
+      0 0 0 0
+      0
+      "/>
+
+    <!-- Home: the crouched stance the locomotion tasks reset to. Modelled on
+         the official MicroDuck HOME (hip_pitch/ankle forward, knee tucked), but
+         this robot's ankle is a position servo with a flat sole pad rather than
+         a roller, so the values are re-solved here: hip_pitch +0.30, calf
+         -0.70, ankle +0.35 settles four sole corners (-0.0001 / +0.0000) at
+         base z = 0.2051 with 3.5 deg tilt, and the neck/head fold +0.35 keeps
+         the head over the torso instead of reaching forward.
+         Verified by simulating 1.2 s from this pose: only the two foot pads
+         touch the floor, no body creep. Joint order matches the actuator order
+         (left leg 5, right leg 5, head 4, mouth). -->
+    <key name="home"
+      qpos="
+      0 0 0.2071
+      1 0 0 0
+      0 0 0.30 -0.70 0.35
+      0 0 0.30 -0.70 0.35
+      0.35 0.35 0 0
+      "
+      ctrl="
+      0 0 0.30 -0.70 0.35
+      0 0 0.30 -0.70 0.35
+      0.35 0.35 0 0
+      0
+      "/>
+  </keyframe>
+</mujoco>

@@ -1,4 +1,4 @@
-"""Reference deployment runner for the CyberDuck V2 side-step policy.
+"""Reference deployment runner for the CyberDuck Wheel side-step policy.
 
 Self-contained: requires only ``numpy`` and ``onnxruntime``. The ONNX graph
 reads a raw 59-D observation and returns the 10-D deterministic mean action;
@@ -137,7 +137,9 @@ def projected_gravity_from_quaternion_wxyz(quat_wxyz: Sequence[float]) -> np.nda
     return (rotation.T @ np.array([0.0, 0.0, -1.0], dtype=np.float64)).astype(np.float32)
 
 
-def _as_mapping(value: Mapping[str, float] | Sequence[float], names: Sequence[str]) -> dict[str, float]:
+def _as_mapping(
+    value: Mapping[str, float] | Sequence[float], names: Sequence[str]
+) -> dict[str, float]:
     if isinstance(value, Mapping):
         return {name: float(value[name]) for name in names}
     array = np.asarray(value, dtype=np.float64).reshape(-1)
@@ -149,7 +151,12 @@ def _as_mapping(value: Mapping[str, float] | Sequence[float], names: Sequence[st
 class CyberDuckSideStepPolicy:
     """Reference policy wrapper for the 10-D CyberDuck side-step deployment."""
 
-    def __init__(self, package_dir: str | Path | None = None, *, wheel_velocity_limit: float = WHEEL_VELOCITY_LIMIT):
+    def __init__(
+        self,
+        package_dir: str | Path | None = None,
+        *,
+        wheel_velocity_limit: float = WHEEL_VELOCITY_LIMIT,
+    ):
         package = Path(package_dir) if package_dir is not None else Path(__file__).resolve().parent
         self.package_dir = package
         model_path = package / "policy.onnx"
@@ -184,7 +191,9 @@ class CyberDuckSideStepPolicy:
             [positions[name] - DEFAULT_JOINT_POSITION[name] for name in OBS_JOINT_POS_ORDER],
             dtype=np.float32,
         )
-        obs_joint_vel = np.array([velocities[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32)
+        obs_joint_vel = np.array(
+            [velocities[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32
+        )
         command_twist = np.array([0.0, float(np.clip(vy_cmd, -0.08, 0.08)), 0.0], dtype=np.float32)
         command_head = np.zeros(4, dtype=np.float32)
         command_body = np.array(
@@ -262,10 +271,20 @@ class CyberDuckSideStepPolicy:
         decoded = self.decode_action(action)
         self._last_action = np.array(
             [
-                action[0], action[1], action[2], action[3],
-                0.0, 0.0, 0.0, 0.0,
-                action[4], action[5], action[6], action[7],
-                action[8], action[9],
+                action[0],
+                action[1],
+                action[2],
+                action[3],
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                action[4],
+                action[5],
+                action[6],
+                action[7],
+                action[8],
+                action[9],
             ],
             dtype=np.float32,
         )
@@ -283,7 +302,9 @@ def _selftest() -> None:
     assert contract["onnx"]["input"]["shape"] == [1, OBS_DIM]
     assert contract["onnx"]["output"]["shape"] == [1, ACTION_DIM]
     policy = CyberDuckSideStepPolicy(package)
-    posture = np.array([DEFAULT_JOINT_POSITION[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32)
+    posture = np.array(
+        [DEFAULT_JOINT_POSITION[name] for name in ENTITY_JOINT_ORDER], dtype=np.float32
+    )
     output = None
     for _ in range(4):
         output = policy.step(
@@ -300,7 +321,9 @@ def _selftest() -> None:
     assert len(output["leg_position_targets"]) == 8
     assert len(output["wheel_velocity_targets"]) == 2
     print("selftest ok")
-    print("obs shape:", output["observation"].shape, "raw action shape:", output["raw_action"].shape)
+    print(
+        "obs shape:", output["observation"].shape, "raw action shape:", output["raw_action"].shape
+    )
     print("raw action:", np.round(output["raw_action"], 4).tolist())
     print("leg targets:", {k: round(v, 4) for k, v in output["leg_position_targets"].items()})
     print("wheel targets:", {k: round(v, 3) for k, v in output["wheel_velocity_targets"].items()})

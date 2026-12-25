@@ -1,4 +1,4 @@
-# CyberDuck V2 PPO-trained forward-roll policy v1
+# CyberDuck Wheel PPO-trained forward-roll policy v1
 
 This package contains the **PPO-trained** forward-roll model from a 20,000-iteration
 from-scratch RL run (`2026-12-19_01-58-45_mujoco`, 512 envs x 24 steps, 245.76M

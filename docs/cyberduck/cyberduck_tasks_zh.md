@@ -1054,7 +1054,7 @@ UV_PROJECT_ENVIRONMENT="$HOME/venvs/unilab" \
 
 同源的另一个二次开发样机：与 Wheel **共用躯干、头部和 5 DoF 腿拓扑**，只把末端从
 "同步带滚轮"换成"楔形足垫"。资产入库完成、MJCF 经 MuJoCo 编译与静立验证，
-**尚未注册任务、尚未训练**（动作/观测契约见 §13.4，供后续建任务时使用）。
+**已注册 stand / walk 两个任务**（契约见 §13.4）；尚未做长预算训练与实机验证。
 
 ### 13.1 资产登记
 
@@ -1126,7 +1126,42 @@ Wheel；2026-12-23 由 `motions/cyberduck/` 改名）。**Leg 目前没有参考
 - 身体触地（跌倒检测/自启用）：`base_contact_0/1/6/8`、`l/r_calf_contact`、
   `l/r_hip_pitch_contact`、`neck_contact`、`head_contact`。
 
-### 13.4 建议的观测/动作契约（建任务时用，当前未实现）
+### 13.4 已实现的任务契约（2026-12-23）
+
+足式型号现在有两个已注册任务：`CyberDuckLegStandFlat`（站稳）与
+`CyberDuckLegWalkFlat`（速度跟踪行走，对应官方 `microduck_velocity_env_cfg`）。
+
+| 项 | Wheel（14 动作 / 59·62 观测） | **Leg（14 动作 / 61·64 观测）** |
+|---|---|---|
+| 动作 | 12 位置 + 2 轮速 | **14 个位置关节**（每腿 5，含 ankle） |
+| `q_target` | 位置 `default + 0.5a`，轮速 `20a` | 全部 `default + 0.5a` |
+| 策略观测 | `joint_pos(12)` | `joint_pos(14)`，**ankle 角进观测**（脚关节角有界，是真实状态） |
+| critic 观测 | 62 | 64 |
+| 命令 | `[twist(3), head_pose(4), body_pose(6)]` | 同左（保持家族布局） |
+
+**HOME 姿态**（`scene_flat.xml` 的 `home` keyframe，与官方 MicroDuck HOME 同理但
+按本机重解）：`hip_pitch +0.30 / calf −0.70 / ankle +0.35`、`neck_pitch +0.35 /
+head_pitch +0.35`，base z = 0.2071；静置后 base 0.2051 m、倾角 5°，**只有两个足垫
+接触地面**。注意这个机器人的腿是「hip_pitch 与 calf 同号只抬腿不蹲」的构型，
+蹲姿必须两者**反号**（官方 HOME 也是 hip_pitch 与 knee 反号）。
+
+任务配置：
+- `src/unilab/conf/ppo/task/cyberduck_leg_stand_flat/`
+- `src/unilab/conf/ppo/task/cyberduck_leg_walk_flat/`（命令 `vx∈[-0.25,0.45]`、`vy∈±0.10`、
+  `wz∈±0.8`；奖励含 `feet_air_time` 步态项，绑 `l_foot_contact`/`r_foot_contact`）
+
+```bash
+uv run train --algo ppo --task cyberduck_leg_stand_flat --sim mujoco
+uv run train --algo ppo --task cyberduck_leg_walk_flat --sim mujoco
+```
+
+与 Wheel 的差异（移植时必须改的）：
+1. **没有 roller 相关项**：删掉 `roller_friction` 事件、`wheel_vel` 动作项；
+2. **ankle 并入位置伺服**：摩擦/阻尼随机化与 `posture` 的 std 要包含 ankle；
+3. **`feet_air_time` 用 `sensor_groups`**（每个足一个接触传感器），不是 body 名；
+4. 阈值 `base_height` 用 0.2051（足式蹲姿），不是轮式的 0.2196。
+
+### 13.5 建议的观测/动作契约（历史记录）
 
 Leg 是**纯足式**，没有 Wheel 的"踝角无界"问题，所以 ankle 角必须进观测：
 
@@ -1140,7 +1175,7 @@ Leg 是**纯足式**，没有 Wheel 的"踝角无界"问题，所以 ankle 角�
 注意**动作维度虽然同为 14，含义完全不同**（Wheel 最后 2 维是轮速、Leg 是踝角），
 所以两边的 checkpoint 与 ONNX **不能互换**，`deploy/` 下现有包全部属于 Wheel。
 
-### 13.5 验证命令
+### 13.6 验证命令
 
 ```bash
 # 编译 + 静立检查（需 mujoco extra）

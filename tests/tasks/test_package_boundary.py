@@ -15,7 +15,8 @@ _CONCRETE_TASK_PACKAGES = ("locomotion", "manipulation", "motion_tracking")
 _TASK_REGISTRY_MODULES = (
     "unilab.tasks.locomotion.go2",
     "unilab.tasks.locomotion.g1",
-    "unilab.tasks.locomotion.cyberduck",
+    "unilab.tasks.locomotion.cyberduck_wheel",
+    "unilab.tasks.locomotion.cyberduck_leg",
     "unilab.tasks.motion_tracking.g1",
     "unilab.tasks.supermimic.registry",
     "unilab.tasks.UFO.registry",

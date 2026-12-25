@@ -1,4 +1,4 @@
-# CyberDuck V2 侧向移动（Side-Step）v3 对称抬腿修正模型
+# CyberDuck Wheel 侧向移动（Side-Step）v3 对称抬腿修正模型
 
 ## 相对 v2 的修复
 v2 在左移（+0.04）时存在右腿拖行：右足净离地约 0.9 cm、hip_pitch 均值 -0.07，双脚同时着地 61%。

@@ -2,7 +2,7 @@
   "name": "cyberduck_side_step_waypoints_vy_n008",
   "task": "CyberDuckSideStepFlat",
   "source_checkpoint": "logs/rsl_rl_ppo/CyberDuckSideStepFlat/2026-12-14_08-18-29_mujoco/model_28500.pt",
-  "source_deploy_onnx": "deploy/cyberduck_side_step_v1/policy.onnx",
+  "source_deploy_onnx": "deploy/cyberduck-wheel/cyberduck_side_step_v1/policy.onnx",
   "command_vy_m_s": -0.08,
   "control_hz": 50.0,
   "dt_s": 0.02,

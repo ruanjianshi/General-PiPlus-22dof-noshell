@@ -51,18 +51,21 @@ separate assets and separate policy contracts:
 | `cyberduck-wheel` | `src/unilab/assets/robots/cyberduck-wheel/` | belt-coupled ankle roller wheels (velocity servo) |
 | `cyberduck-leg` | `src/unilab/assets/robots/cyberduck-leg/` | wedge foot pad (position servo) |
 
-Registered tasks all run on **`cyberduck-wheel`**:
+Registered tasks, by variant:
 
-- `CyberDuckWheelStandFlat`
-- `CyberDuckWheelDriveFlat`
-- `CyberDuckWheelSideStepFlat`
-- `CyberDuckWheelStandUpFlat`
-- `CyberDuckWheelRollFlat`
+- **`cyberduck-wheel`**: `CyberDuckWheelStandFlat`, `CyberDuckWheelDriveFlat`,
+  `CyberDuckWheelSideStepFlat`, `CyberDuckWheelStandUpFlat`,
+  `CyberDuckWheelRollFlat`
+- **`cyberduck-leg`**: `CyberDuckLegStandFlat`, `CyberDuckLegWalkFlat`
 
-`cyberduck-leg` is asset-only for now: the MJCF and scene fragment compile and
-hold a static stance, but no task is registered and no policy is trained. Its
-suggested observation/action contract (61/64 obs, 14 position actions) is in
-§13.4 of the doc below.
+`cyberduck-leg` (footed) now has two registered tasks:
+
+- `CyberDuckLegStandFlat` — hold the crouched footed stance
+- `CyberDuckLegWalkFlat` — velocity-command walking
+
+Its contract differs from the wheeled one (61/64 observations, 14 position
+actions including the ankles), so checkpoints are not interchangeable between
+variants; see §13.4 of the doc below.
 
 Training uses PPO through the standard UniLab CLI (for example
 `uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco`). The

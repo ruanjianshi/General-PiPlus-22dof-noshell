@@ -135,7 +135,10 @@ def test_ufo_base_yaml_lists_every_reference_clip() -> None:
     yaml_cfg = OmegaConf.load(CONF_DIR / "task/pi_plus_ufo/base.yaml")
     configured = [Path(item).stem for item in yaml_cfg.env.commands.motion.motion_files]
     assert configured == [item["name"] for item in manifest["clips"]]
-    assert len(configured) == 117
+    # The library baseline is 117 (35 AMP + 77 GMR LAFAN1 + 5 BeyondMimic) plus
+    # the locally promoted get-up/fall clips; guard against accidental drops.
+    assert len(configured) == len(manifest["clips"])
+    assert len(configured) >= 117
 
 
 def test_ufo_observation_contract_and_algorithm_configs() -> None:
@@ -500,6 +503,122 @@ def test_ufo_pbfm_components() -> None:
     assert torch.allclose(future[2], torch.tensor([5.0, 0.0]))
     assert future.shape == velocity.shape
     assert torch.isfinite(future).all()
+
+
+@needs_mujoco
+@needs_assets
+def test_ufo_state_reads_simulation_not_reference() -> None:
+    """``state()`` must follow the simulator, never the reference trajectory.
+
+    A missing read plan makes ``UFOCommand.state()`` fall back to
+    ``motion.ref_state``, which silently feeds the reference clip to the policy
+    and the aux rewards as if it were simulation state: losses look healthy
+    while the agent learns nothing. Drive the robot with a deliberately wrong
+    action and require the reported state to diverge from the reference.
+    """
+    from unilab.base.config_adapter import create_env
+    from unilab.tasks.UFO.config_utils import build_env_override
+    from unilab.training import ensure_registries
+
+    ensure_registries()
+    cfg = _compose_cfg()
+    OmegaConf.update(cfg, "env.commands.motion.max_episode_steps", 20, merge=False)
+    override = build_env_override(cfg, eval_mode=False, learner_device="cpu")
+    env = create_env(cfg, num_envs=2, env_cfg_override=override)
+    try:
+        assert env.scene.read_plan is not None, "UFO must compile a scene tensor read plan"
+        command = env.command_manager.get_term("motion")
+        env_ids = torch.zeros(2, dtype=torch.int64)
+        env.reset(env_ids)
+
+        # Hold one joint hard against its reference for a few steps.
+        worst = 0.0
+        for _ in range(10):
+            action = torch.zeros(2, command.motion.q.shape[-1])
+            action[:, 0] = 1.0
+            env.step(action)
+            state_q = command.state()[4]
+            ref_q = command.motion.ref_state(command.f)[4]
+            worst = max(worst, float((state_q - ref_q).abs().max()))
+
+        assert worst > 0.1, (
+            f"UFO state() tracked the reference (max |state - ref| = {worst:.4f}); "
+            "the command term is reading motion.ref_state instead of the simulation"
+        )
+    finally:
+        env.close()
+        env.backend.close()
+
+
+@needs_mujoco
+@needs_assets
+def test_ufo_episodes_keep_their_full_horizon() -> None:
+    """UFO episodes must run the full step cap, not end early.
+
+    A fall termination and a clip-end truncation were tried on 2026-12-24 and
+    removed the same night: they cut the mean episode from 500 to 185 steps
+    (68% under 50, median 34), which broke the temporal structure the FB
+    discriminator relies on. The 8000-iteration run with them scored norm=1.55
+    against a 1.10 zero-action baseline; without them, 0.48. This test guards
+    the plain step cap so a future change cannot silently shorten episodes
+    again without confronting that trade-off.
+    """
+    from unilab.base.config_adapter import create_env
+    from unilab.tasks.UFO.config_utils import build_env_override
+    from unilab.training import ensure_registries
+
+    ensure_registries()
+    cfg = _compose_cfg()
+    override = build_env_override(cfg, eval_mode=False, learner_device="cpu")
+    env = create_env(cfg, num_envs=4, env_cfg_override=override)
+    try:
+        assert set(env.termination_manager.active_terms) == {"timeout"}
+        command = env.command_manager.get_term("motion")
+        env_ids = torch.arange(4, dtype=torch.int64)
+        env.reset(env_ids)
+
+        # Well inside the episode: nothing may end a world this early.
+        for _ in range(25):
+            out = env.step(torch.zeros(4, command.motion.q.shape[-1]))
+            command.post_compute()
+            assert not bool(out.terminated.any()), "a world terminated mid-episode"
+            assert not bool(out.truncated.any()), "a world truncated mid-episode"
+    finally:
+        env.close()
+        env.backend.close()
+
+
+def test_ufo_partial_reset_rows_scatter_into_full_width() -> None:
+    """A partial reset must merge into the full-width observation buffer.
+
+    Nothing exercised this path until terminations existed: every reset was a
+    full reset, so ``env.reset(done_ids)``'s partial result never met the
+    full-width ``next_obs``. The shape mismatch only surfaced once fall and
+    clip-end terminations began ending individual worlds.
+    """
+    from unilab.tasks.UFO.trainer import UFOLearner
+
+    trainer = UFOLearner.__new__(UFOLearner)  # the scatter helper needs no state
+    num_envs, width, finished = 8, 3, torch.tensor([1, 5])
+
+    template = torch.arange(num_envs * width, dtype=torch.float32).reshape(num_envs, width)
+    partial = torch.full((2, width), -1.0)
+
+    merged = trainer._scatter_reset_rows(partial, finished, template)
+    assert merged.shape == (num_envs, width)
+    assert torch.equal(merged[finished], partial)
+    # Untouched rows keep their original values.
+    keep = torch.tensor([0, 2, 3, 4, 6, 7])
+    assert torch.equal(merged[keep], template[keep])
+
+    # A full-width reset payload is selected down to the finished rows.
+    full_payload = torch.full((num_envs, width), -2.0)
+    merged_full = trainer._scatter_reset_rows(full_payload, finished, template)
+    assert torch.equal(merged_full[finished], full_payload[finished])
+
+    # Any other row count is a contract violation, not something to guess at.
+    with pytest.raises(RuntimeError, match="UFO reset returned"):
+        trainer._scatter_reset_rows(torch.zeros(4, width), finished, template)
 
 
 @needs_mujoco

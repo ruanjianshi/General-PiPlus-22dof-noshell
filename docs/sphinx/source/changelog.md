@@ -66,6 +66,21 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Added / 新增
 
+- Added two CyberDuck Leg (footed variant) tasks built from the official
+  MicroDuck locomotion design: `CyberDuckLegStandFlat` (crouched stance) and
+  `CyberDuckLegWalkFlat` (velocity-command walking), with owner YAMLs under
+  `conf/ppo/task/cyberduck_leg_{stand,walk}_flat/`. The leg contract is 14
+  position actions (ankles included, no wheel-velocity channel) and 61/64
+  observations, so it is not interchangeable with the wheeled tasks. The scene
+  fragment gained a `home` keyframe (`hip_pitch +0.30 / calf -0.70 / ankle
+  +0.35`) that settles on both sole pads at base z = 0.2051 m.
+  新增两个 CyberDuck Leg（足式型号）任务，参考官方 MicroDuck 运动设计：
+  `CyberDuckLegStandFlat`（蹲姿站立）与 `CyberDuckLegWalkFlat`（速度指令行走），
+  owner YAML 在 `conf/ppo/task/cyberduck_leg_{stand,walk}_flat/`。足式契约为
+  14 个位置动作（含踝关节、没有轮速通道）与 61/64 观测，与轮式任务**不可互换**。
+  场景片段新增 `home` keyframe（`hip_pitch +0.30 / calf -0.70 / ankle +0.35`），
+  静置后两个足垫着地、base z = 0.2051 m。
+
 - Registered the legged CyberDuck variant as an asset-only robot at
   `src/unilab/assets/robots/cyberduck-leg/` (`cyberduck-leg.xml`,
   `scene_flat.xml`, `source.urdf`, `source.csv`). It shares the torso, head and

@@ -23,10 +23,14 @@ import torch
 
 
 def _latest_checkpoint() -> str:
-    out = subprocess.check_output(
-        "ls -dt /home/sunteng/unilab-run/logs/ufo/PiPlusUFO/*/ckpt_*.pt 2>/dev/null | head -1",
-        shell=True,
-    ).decode().strip()
+    out = (
+        subprocess.check_output(
+            "ls -dt /home/sunteng/unilab-run/logs/ufo/PiPlusUFO/*/ckpt_*.pt 2>/dev/null | head -1",
+            shell=True,
+        )
+        .decode()
+        .strip()
+    )
     if not out:
         raise SystemExit("no checkpoint found")
     return out
@@ -46,9 +50,14 @@ def probe(ckpt: str, num_prompts: int, device: str) -> dict:
 
     agent, _ = load_ufo_agent(ckpt, device=device)
     with initialize_config_dir(config_dir=str(root / "src/unilab/conf/ufo"), version_base="1.3"):
-        cfg = compose("config", overrides=[
-            "task=pi_plus_ufo/mjwarp", "algo.num_envs=1", f"training.device={device}",
-        ])
+        cfg = compose(
+            "config",
+            overrides=[
+                "task=pi_plus_ufo/mjwarp",
+                "algo.num_envs=1",
+                f"training.device={device}",
+            ],
+        )
     override = EnvConfigAdapter(cfg, root_dir=root).build_task_env_cfg_override()
     env = create_env(cfg, num_envs=1, env_cfg_override=override)
 
@@ -61,11 +70,19 @@ def probe(ckpt: str, num_prompts: int, device: str) -> dict:
         state = env.init_state()
         obs = state.obs["obs"].to(device)
 
+        # Feed the actor the same 288-D history the trainer does; zeros are an
+        # input distribution it never saw and distort the response measurement.
+        from unilab.tasks.UFO.obs import HistoryBuffer, state_frame_vector
+
+        history = HistoryBuffer(1, device)
+        history.reset()
+        history.push(state_frame_vector(obs, command.a_prev.to(device).clone()))
+
         policy_obs = {
             "state": obs,
             "privileged_state": command.privileged_obs().to(device),
             "last_action": command.a_prev.to(device),
-            "history_actor": torch.zeros(1, 288, device=device),
+            "history_actor": history.current(),
         }
 
         # Spread prompts across the whole expert library, plus one random draw.
@@ -78,7 +95,9 @@ def probe(ckpt: str, num_prompts: int, device: str) -> dict:
             z = agent.tracking_z(prompt)
             actions.append(agent.act(policy_obs, z, mean=True)[0].detach().cpu())
             labels.append("expert")
-        actions.append(agent.act(policy_obs, agent.model.sample_z(1, device), mean=True)[0].detach().cpu())
+        actions.append(
+            agent.act(policy_obs, agent.model.sample_z(1, device), mean=True)[0].detach().cpu()
+        )
         labels.append("random")
 
         stacked = torch.stack(actions)

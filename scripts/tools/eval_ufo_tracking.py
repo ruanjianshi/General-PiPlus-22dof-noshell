@@ -29,7 +29,6 @@ from pathlib import Path
 
 import torch
 
-
 ROOT_BODY = "base_link"
 
 
@@ -41,15 +40,19 @@ def _clip_frame_indices(motion, clip_id: int, num: int) -> torch.Tensor:
     return frames
 
 
-def evaluate_clip(env, agent, expert, motion, clip_id: int, steps: int, device) -> dict:
+def evaluate_clip(
+    env, agent, expert, motion, clip_id: int, steps: int, device, *, zero_policy: bool = False
+) -> dict:
     """Roll the policy through one clip and return tracking errors.
 
-    The pi_plus UFO scene declares no body read plan, so ``command.state()``
-    falls back to the reference trajectory itself — comparing against it would
-    always read ~0. The policy-facing ``obs`` vector *is* the real simulator
-    state (``state_components`` of ``self.state()``), so the error is measured
-    in that 50-D space instead: dof_pos (22), dof_vel (22), gravity (3),
-    base_ang_vel (3).
+    Errors are measured on the policy-facing 50-D ``obs`` vector, which is the
+    real simulation state: dof_pos (22), dof_vel (22), gravity (3), base_ang_vel
+    (3). ``obs`` carries ``dof_pos`` as an offset from the default pose, so it is
+    shifted back before comparing with the absolute reference.
+
+    ``zero_policy`` replaces the actor with a zero action — the "does nothing"
+    baseline. A checkpoint that scores worse than this baseline has not learned
+    to track at all.
     """
     command = env.command_manager.get_term("motion")
     clip_start = int(motion.clip_start[clip_id])
@@ -70,8 +73,24 @@ def evaluate_clip(env, agent, expert, motion, clip_id: int, steps: int, device) 
         obs_dict = reset_out.obs
     current_obs = obs_dict["obs"].to(device)
 
+    # The actor consumes ``history_actor`` (4 previous frames, 288 values). Feed
+    # it zeros and the policy sees an input distribution it never trained on, so
+    # replay the real history exactly as the trainer does.
+    from unilab.tasks.UFO.obs import HistoryBuffer, state_frame_vector
+
+    history = HistoryBuffer(1, device)
+    history.reset()
+    history.push(state_frame_vector(current_obs, command.a_prev.clone()))
+
     num_joints = command.default_q.shape[-1]
-    joint_err, gravity_err, vel_err = [], [], []
+    # ``obs`` carries ``dof_pos = joint_pos - default_pose``, not absolute joint
+    # angles (see ``tasks/UFO/obs.py:state_components``). ``ref_state`` returns
+    # absolute angles, so the observation has to be shifted back before the two
+    # are comparable.
+    default_pose = command._default_pose().to(device)
+    joint_err, gravity_err, vel_err, scale_err = [], [], [], []
+    fell = False
+    completed = 0
 
     for _ in range(horizon):
         # The reference frame the environment itself is tracking this step.
@@ -83,29 +102,61 @@ def evaluate_clip(env, agent, expert, motion, clip_id: int, steps: int, device) 
             "state": current_obs,
             "privileged_state": command.privileged_obs().to(device),
             "last_action": command.a_prev.to(device),
-            "history_actor": torch.zeros(1, 288, device=device),
+            "history_actor": history.current(),
         }
-        action = agent.act(policy_obs, z, mean=True)
+        action = (
+            torch.zeros(1, num_joints, device=device)
+            if zero_policy
+            else agent.act(policy_obs, z, mean=True)
+        )
         stepped = env.step(action)
         stepped_obs = stepped.obs if hasattr(stepped, "obs") else stepped[0]
+        completed += 1
+        # The task now terminates on a fall and truncates at the clip end, and
+        # ``auto_reset`` is off, so a finished world must not be stepped again.
+        # Stop this clip's rollout and report how it ended.
+        terminated = bool(stepped.terminated[0])
+        truncated = bool(stepped.truncated[0])
+        history.push(state_frame_vector(stepped_obs["obs"].to(device), command.a_prev.clone()))
 
         # Compare the stepped simulator state with the reference at the same frame.
         obs = stepped_obs["obs"][0].to(device)
         current_obs = stepped_obs["obs"].to(device)
         ref_p, ref_R, _, _, ref_q, ref_qd = motion.ref_state(frame.to(motion.device))
-        sim_q = obs[:num_joints]
+        sim_q = obs[:num_joints] + default_pose
         sim_grav = obs[2 * num_joints : 2 * num_joints + 3]
-        sim_vel = obs[2 * num_joints + 3 :]
+        sim_vel = obs[num_joints : 2 * num_joints]
+        ref_q_device = ref_q[0].to(device)
         # Reference gravity in the base frame: the world "up" axis rotated in.
         ref_grav = ref_R[0].transpose(-1, -2)[:, 2] * -1.0
-        joint_err.append(float(((sim_q - ref_q[0].to(device)) ** 2).mean()))
+        joint_err.append(float(((sim_q - ref_q_device) ** 2).mean()))
         gravity_err.append(float(((sim_grav - ref_grav.to(device)) ** 2).sum()))
-        vel_err.append(float(((obs[num_joints : 2 * num_joints] - ref_qd[0].to(device)) ** 2).mean()))
+        vel_err.append(float(((sim_vel - ref_qd[0].to(device)) ** 2).mean()))
+        # Normaliser: the error a robot that never moves — holding its default
+        # pose — would show against this same reference. Dividing by the raw
+        # reference square instead would mostly measure how far the default pose
+        # sits from zero, not how well the policy tracks.
+        scale_err.append(float(((default_pose - ref_q_device) ** 2).mean()))
 
+        if terminated or truncated:
+            # The task terminates on a fall and truncates at the clip end, and
+            # ``auto_reset`` is off, so a finished world must not be stepped
+            # again. End this clip's rollout and record how it ended.
+            fell = terminated
+            break
+
+    mean_joint = sum(joint_err) / len(joint_err)
+    mean_scale = sum(scale_err) / len(scale_err)
     return {
         "clip": motion.names[clip_id],
         "frames": int(horizon),
-        "joint_pos_mse": sum(joint_err) / len(joint_err),
+        "frames_completed": completed,
+        # A fall ends the episode, so a short ``frames_completed`` is itself a
+        # signal: the policy could not stay up for the requested horizon.
+        "fell": fell,
+        "joint_pos_mse": mean_joint,
+        # 1.0 ≈ a robot that never moves; 0.0 = perfect tracking.
+        "joint_pos_normalised": mean_joint / mean_scale if mean_scale > 0 else float("nan"),
         "joint_vel_mse": sum(vel_err) / len(vel_err),
         "gravity_mse": sum(gravity_err) / len(gravity_err),
     }
@@ -115,11 +166,20 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ckpt", required=True)
     parser.add_argument("--backend", default="mjwarp")
-    parser.add_argument("--num_clips", type=int, default=12,
-                        help="evaluate this many clips spread across the library")
+    parser.add_argument(
+        "--num_clips",
+        type=int,
+        default=12,
+        help="evaluate this many clips spread across the library",
+    )
     parser.add_argument("--steps", type=int, default=200, help="steps per clip")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--output", default=None)
+    parser.add_argument(
+        "--with-zero-baseline",
+        action="store_true",
+        help="also evaluate a zero-action policy, so the checkpoint's score has a floor",
+    )
     args = parser.parse_args(argv)
 
     from hydra import compose, initialize_config_dir
@@ -157,21 +217,44 @@ def main(argv: list[str] | None = None) -> None:
 
         total = motion.num_clips if hasattr(motion, "num_clips") else len(motion.names)
         picks = [int(i * total / args.num_clips) for i in range(args.num_clips)]
-        results = []
-        for clip_id in picks:
-            result = evaluate_clip(env, agent, expert, motion, clip_id, args.steps, device)
-            results.append(result)
-            print(json.dumps(result, ensure_ascii=False), flush=True)
 
+        def run(zero: bool) -> list[dict]:
+            out = []
+            for clip_id in picks:
+                result = evaluate_clip(
+                    env, agent, expert, motion, clip_id, args.steps, device, zero_policy=zero
+                )
+                out.append(result)
+                print(json.dumps(result, ensure_ascii=False), flush=True)
+            return out
+
+        results = run(zero=False)
         summary = {
             "checkpoint": args.ckpt,
             "clips_evaluated": len(results),
             "steps_per_clip": args.steps,
+            "clips_that_fell": sum(1 for r in results if r["fell"]),
+            "mean_frames_completed": sum(r["frames_completed"] for r in results) / len(results),
             "mean_joint_pos_mse": sum(r["joint_pos_mse"] for r in results) / len(results),
+            "mean_joint_pos_normalised": sum(r["joint_pos_normalised"] for r in results)
+            / len(results),
             "mean_joint_vel_mse": sum(r["joint_vel_mse"] for r in results) / len(results),
             "mean_gravity_mse": sum(r["gravity_mse"] for r in results) / len(results),
             "per_clip": results,
         }
+        if args.with_zero_baseline:
+            zero_results = run(zero=True)
+            summary["zero_baseline"] = {
+                "mean_joint_pos_mse": sum(r["joint_pos_mse"] for r in zero_results)
+                / len(zero_results),
+                "mean_joint_pos_normalised": sum(r["joint_pos_normalised"] for r in zero_results)
+                / len(zero_results),
+                "mean_gravity_mse": sum(r["gravity_mse"] for r in zero_results) / len(zero_results),
+                "clips_that_fell": sum(1 for r in zero_results if r["fell"]),
+            }
+            summary["beats_zero_baseline"] = (
+                summary["mean_joint_pos_mse"] < summary["zero_baseline"]["mean_joint_pos_mse"]
+            )
         text = json.dumps(summary, indent=2, ensure_ascii=False)
         print(text)
         if args.output:

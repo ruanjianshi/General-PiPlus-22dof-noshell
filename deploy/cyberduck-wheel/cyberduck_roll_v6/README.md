@@ -1,4 +1,4 @@
-# CyberDuck V2 forward-roll deployment package (v6, smoothed head-pivot roll)
+# CyberDuck Wheel forward-roll deployment package (v6, smoothed head-pivot roll)
 
 v6 keeps the correct v5 head-top-pivot forward roll and smooths the stage
 boundary actions:

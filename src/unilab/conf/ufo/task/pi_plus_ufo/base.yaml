@@ -19,8 +19,9 @@
 #     penalty_torques, penalty_action_rate, limits_dof_pos, limits_torque,
 #     penalty_undesired_contact, penalty_feet_ori, penalty_ankle_roll,
 #     penalty_slippage (plus diagnostics limits_dof_vel).
-#   Episode length 500 steps (10 s at 50 Hz); no hard termination (upstream
-#     terminate_* flags are off) and manual resets (auto_reset: false).
+#   Episode length 500 steps (10 s at 50 Hz) with manual resets
+#     (auto_reset: false). No fall termination and no clip-end truncation — see
+#     the `terminations` block for why both were removed.
 env:
   seed: null
   scene:
@@ -126,42 +127,10 @@ env:
       resampling_time_range: [1.0e9, 1.0e9]
       motion_files:
         # 117 clips: AMP 35 + GMR LAFAN1 77 + BeyondMimic 5.
-        - src/unilab/assets/motions/pi_plus/csv/walk.csv
-        - src/unilab/assets/motions/pi_plus/csv/walk_back.csv
-        - src/unilab/assets/motions/pi_plus/csv/walk_left.csv
-        - src/unilab/assets/motions/pi_plus/csv/walk_right.csv
-        - src/unilab/assets/motions/pi_plus/csv/run.csv
-        - src/unilab/assets/motions/pi_plus/csv/run_left.csv
-        - src/unilab/assets/motions/pi_plus/csv/run_right.csv
-        - src/unilab/assets/motions/pi_plus/csv/turn_left.csv
-        - src/unilab/assets/motions/pi_plus/csv/turn_right.csv
-        - src/unilab/assets/motions/pi_plus/csv/left_move.csv
-        - src/unilab/assets/motions/pi_plus/csv/right_move.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_zouxiangqian.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_zouxianghou.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_zouzuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_zouyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_yuandizuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_yuandiyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_zuoyi.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_youyi.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_paobu.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_paozuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_paoyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouxiangqian.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouxianghou.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouzuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_yuandizuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_yuandiyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_zuoyi.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_youyi.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_paozuozhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/zh_new_paoyouzhuan.csv
-        - src/unilab/assets/motions/pi_plus/csv/runfast_60s.csv
-        - src/unilab/assets/motions/pi_plus/csv/test_walk.csv
-        - src/unilab/assets/motions/pi_plus/csv/stand.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_dance1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_fall_and_recover.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_getup_prone.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_getup_supine.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_goal.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_kick1015.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_kungfu.csv
@@ -243,6 +212,41 @@ env:
         - src/unilab/assets/motions/pi_plus/csv/lafan1_walk3_subject4.csv
         - src/unilab/assets/motions/pi_plus/csv/lafan1_walk3_subject5.csv
         - src/unilab/assets/motions/pi_plus/csv/lafan1_walk4_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/left_move.csv
+        - src/unilab/assets/motions/pi_plus/csv/right_move.csv
+        - src/unilab/assets/motions/pi_plus/csv/run.csv
+        - src/unilab/assets/motions/pi_plus/csv/run_left.csv
+        - src/unilab/assets/motions/pi_plus/csv/run_right.csv
+        - src/unilab/assets/motions/pi_plus/csv/runfast_60s.csv
+        - src/unilab/assets/motions/pi_plus/csv/stand.csv
+        - src/unilab/assets/motions/pi_plus/csv/test_walk.csv
+        - src/unilab/assets/motions/pi_plus/csv/turn_left.csv
+        - src/unilab/assets/motions/pi_plus/csv/turn_right.csv
+        - src/unilab/assets/motions/pi_plus/csv/walk.csv
+        - src/unilab/assets/motions/pi_plus/csv/walk_back.csv
+        - src/unilab/assets/motions/pi_plus/csv/walk_left.csv
+        - src/unilab/assets/motions/pi_plus/csv/walk_right.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_paoyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_paozuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_youyi.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_yuandiyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_yuandizuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouxianghou.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouxiangqian.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_zouzuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_new_zuoyi.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_paobu.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_paoyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_paozuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_youyi.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_yuandiyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_yuandizuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_zouxianghou.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_zouxiangqian.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_zouyouzhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_zouzuozhuan.csv
+        - src/unilab/assets/motions/pi_plus/csv/zh_zuoyi.csv
   events:
     startup_domain_rand:
       _target_: unilab.managers.EventTermCfg
@@ -293,6 +297,14 @@ env:
           yaw: [-0.5, 0.5]
         asset_cfg: *domain_rand_robot
   terminations:
+    # NOTE: no `fallen` and no `clip_end` here. Both were tried on 2026-12-24 and
+    # hurt training: they cut the mean episode from 500 steps to 185 (68% under
+    # 50, median 34), which breaks the temporal structure UFO depends on
+    # (`seq_length=8`, `history_length=4`, and a discriminator that compares
+    # trajectory segments). The 8000-iteration run with terminations scored
+    # norm=1.55 against a zero-action baseline of 1.10; the same run without
+    # them scored 0.48. Keep the plain step cap. Re-adding either term requires
+    # a controlled comparison, not an assumption that shorter episodes help.
     timeout:
       _target_: unilab.managers.TerminationTermCfg
       func: unilab.tasks.UFO.manager_terms.ufo_timeout

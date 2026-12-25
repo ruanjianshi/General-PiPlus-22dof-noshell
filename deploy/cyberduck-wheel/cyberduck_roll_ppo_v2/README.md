@@ -1,4 +1,4 @@
-# CyberDuck V2 PPO-trained forward-roll policy v2 (landing continuation)
+# CyberDuck Wheel PPO-trained forward-roll policy v2 (landing continuation)
 
 This package contains the **PPO-trained** forward-roll model from a 20,000-iteration from-scratch PPO run plus landing-continuation PPO fine-tuning (`2026-12-19_12-50-20_mujoco/model_7600.pt`). The actor is a randomly-initialized MLP (59->512->256->128->14
 ELU) updated only by PPO; no BC/distillation checkpoint was used.

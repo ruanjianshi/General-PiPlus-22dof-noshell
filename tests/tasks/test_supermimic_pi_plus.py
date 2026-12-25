@@ -278,4 +278,7 @@ def test_base_yaml_lists_every_reference_clip() -> None:
     cfg = OmegaConf.load(ROOT / "src/unilab/conf/supermimic/task/pi_plus_supermimic/base.yaml")
     configured = [Path(item).stem for item in cfg.env.commands.motion.motion_files]
     assert configured == [item["name"] for item in manifest["clips"]]
-    assert len(configured) == 117
+    assert len(configured) == len(manifest["clips"])
+    # The library baseline is 117 (35 AMP + 77 GMR LAFAN1 + 5 BeyondMimic) plus
+    # the locally promoted get-up/fall clips; guard against accidental drops.
+    assert len(configured) >= 117

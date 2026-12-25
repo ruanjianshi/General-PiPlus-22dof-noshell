@@ -48,7 +48,7 @@
 - 控制频率：50 Hz（`dt=0.02s`）
 - selftest：
 ```bash
-uv run python deploy/cyberduck_roll_ppo_single/cyberduck_roll_policy.py --model-dir deploy/cyberduck_roll_ppo_single
+uv run python deploy/cyberduck-wheel/cyberduck_roll_ppo_single/cyberduck_roll_policy.py --model-dir deploy/cyberduck-wheel/cyberduck_roll_ppo_single
 ```
 
 ## 预览视频

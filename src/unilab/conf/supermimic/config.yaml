@@ -18,7 +18,10 @@ algo:
   # settings of the task's command term (env.commands.motion.*); the learner
   # reads them from the environment's MDP contract.
   z_dim: 32
-  wm_hidden: [1024, 1024, 1024]
+  # Upstream (Uni-SuperMimic / SuperMimicConfig default). The 1024x3 setting used
+  # for the M4 16 GB run is kept in docs/pi_plus/supermimic_scaling_zh.md as an
+  # override; on the CUDA host the full width fits in 16 GiB alongside 4096 envs.
+  wm_hidden: [2048, 2048, 2048]
   policy_hidden: [2048, 1024, 512, 256]
   critic_hidden: [256, 128]
   wm_window: 8

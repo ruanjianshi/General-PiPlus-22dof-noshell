@@ -1,7 +1,7 @@
 {
   "package": "cyberduck_standup_v1",
   "created": "2026-12-16",
-  "description": "CyberDuck V2 fall-recovery stand-up hybrid policy deployment contract (official 14-D action)",
+  "description": "CyberDuck Wheel fall-recovery stand-up hybrid policy deployment contract (official 14-D action)",
   "source": {
     "recovery_task": "CyberDuckStandUpFlat",
     "recovery_run": "2026-12-16_05-34-06_mujoco",

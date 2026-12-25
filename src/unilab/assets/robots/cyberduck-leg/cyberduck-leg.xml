@@ -1,0 +1,293 @@
+<mujoco model="cyberduck-leg">
+  <!-- CyberDuck Leg — the legged (footed) sibling of cyberduck-wheel, from the
+       same open MicroDuck duck-biped lineage. Both robots share the torso, the
+       head and the 5-DoF leg topology; only the end effector differs:
+         * cyberduck-wheel: each ankle is a velocity servo driving two
+           belt-coupled roller wheels; the roller joints are passive;
+         * cyberduck-leg (this file): each ankle is a position servo driving a
+           wedge-shaped foot pad. There are no rollers and no timing belt.
+       Cold-path only: the motion tree, joint origins, masses and inertias are
+       the SolidWorks export (source.urdf / source.csv); collision geometry,
+       joint dynamics, servos and sensors are UniLab's.
+
+       Drive layout (15 position servos, 5 per leg + 4 head + mouth):
+         per leg: hip_yaw / hip_roll / hip_pitch / calf / ankle
+         head:    neck_pitch / head_pitch / head_yaw / head_roll (+ mouth)
+       Every leg actuator is a position servo; unlike cyberduck-wheel there is
+       no velocity-controlled wheel channel. -->
+  <compiler angle="radian" meshdir="assets" autolimits="true"/>
+
+  <option integrator="implicitfast" timestep="0.002" cone="elliptic" impratio="10"/>
+
+  <default>
+    <default class="cyberduck">
+      <joint armature="0.01" damping="0.05" frictionloss="0.02"/>
+      <geom friction="0.9" margin="0.0005" condim="3"/>
+      <default class="visual">
+        <geom group="2" type="mesh" density="0" contype="0" conaffinity="0"
+          rgba="0.752941 0.752941 0.752941 1"/>
+      </default>
+      <default class="collision">
+        <geom group="3" contype="1" conaffinity="1" rgba="0.2 0.6 0.2 0.25"/>
+      </default>
+      <!-- Flat sole pad: priority 1 so a heel/toe touch does not win over the
+           sole's own tangent contact, and a slightly stiffer solref than the
+           body hulls because a 3.1 kg robot puts its whole weight on 80 x 50 mm
+           of rubber. -->
+      <default class="foot_pad">
+        <geom group="3" type="box" priority="1" friction="0.9 0.005 0.0001"
+          condim="3" solref="0.008 1"/>
+      </default>
+      <default class="leg_servo">
+        <position kp="25" kv="0.4" forcerange="-3.7 3.7"/>
+      </default>
+      <default class="head_servo">
+        <position kp="10" kv="0.2" forcerange="-2.94 2.94"/>
+      </default>
+      <site group="5" rgba="1 0 0 1"/>
+    </default>
+  </default>
+
+  <asset>
+    <material name="shell" rgba="0.752941 0.752941 0.752941 1"/>
+    <mesh name="base_link" file="base_link.STL"/>
+    <mesh name="r_hip_yaw_link" file="r_hip_yaw_link.STL"/>
+    <mesh name="r_hip_roll_link" file="r_hip_roll_link.STL"/>
+    <mesh name="r_hip_pitch_link" file="r_hip_pitch_link.STL"/>
+    <mesh name="r_calf_link" file="r_calf_link.STL"/>
+    <mesh name="r_ankle_link" file="r_ankle_link.STL"/>
+    <mesh name="l_hip_yaw_link" file="l_hip_yaw_link.STL"/>
+    <mesh name="l_hip_roll_link" file="l_hip_roll_link.STL"/>
+    <mesh name="l_hip_pitch_link" file="l_hip_pitch_link.STL"/>
+    <mesh name="l_calf_link" file="l_calf_link.STL"/>
+    <mesh name="l_ankle_link" file="l_ankle_link.STL"/>
+    <mesh name="neck_pitch_link" file="neck_pitch_link.STL"/>
+    <mesh name="head_pitch_link" file="head_pitch_link.STL"/>
+    <mesh name="head_yaw_link" file="head_yaw_link.STL"/>
+    <mesh name="head_roll_link" file="head_roll_link.STL"/>
+    <mesh name="mouth_link" file="mouth_link.STL"/>
+  </asset>
+
+  <worldbody>
+    <!-- Straight-leg spawn: the sole pads touch at base z = 0.2080, so the
+         default body height is 4 mm above that. Task keyframes live in the
+         scene fragment, never here. -->
+    <body name="base_link" pos="0 0 0.2120" childclass="cyberduck">
+      <inertial pos="-0.02798591 -0.00269139 -0.0260898" mass="0.804"
+        diaginertia="0.00096331 0.00122304 0.00149925"/>
+      <freejoint name="floating_base_joint"/>
+      <geom class="visual" mesh="base_link"/>
+      <!-- Ten primitive hull pieces carried over from the SolidWorks collision
+           export (boxes + capsules); meshes are never used for collision. -->
+      <geom name="base_geom_0" class="collision" type="box" size="0.052 0.038 0.0255"
+        pos="-0.025 0 -0.0185"/>
+      <geom name="base_geom_1" class="collision" type="box" size="0.055 0.045 0.0095"
+        pos="-0.025 0 0.0045"/>
+      <geom name="base_geom_2" class="collision" type="capsule" size="0.029 0.0225"
+        pos="-0.067 0 -0.015" quat="0.707107 0.707107 0 0"/>
+      <geom name="base_geom_3" class="collision" type="capsule" size="0.026 0.025"
+        pos="0.016 0 -0.015" quat="0.707107 0.707107 0 0"/>
+      <geom name="base_geom_4" class="collision" type="capsule" size="0.006 0.0245"
+        pos="-0.055 -0.054 -0.02" quat="0.707107 0 0.707107 0"/>
+      <geom name="base_geom_5" class="collision" type="capsule" size="0.006 0.0245"
+        pos="-0.055 0.054 -0.02" quat="0.707107 0 0.707107 0"/>
+      <geom name="base_geom_6" class="collision" type="box" size="0.012 0.048 0.018"
+        pos="-0.072 0 -0.052"/>
+      <geom name="base_geom_7" class="collision" type="capsule" size="0.012 0.036"
+        pos="-0.072 0 -0.0664" quat="0.707107 0.707107 0 0"/>
+      <geom name="base_geom_8" class="collision" type="box" size="0.0205 0.038 0.03775"
+        pos="-0.051 -0.01 -0.0355"/>
+      <geom name="base_geom_9" class="collision" type="capsule" size="0.006 0.054"
+        pos="-0.053 0 -0.0205" quat="0.707107 0.707107 0 0"/>
+      <site name="imu" pos="0 0 -0.03"/>
+
+      <body name="r_hip_yaw_link" pos="0 -0.0275 -0.0411">
+        <inertial pos="0.00234956 0.00018006 -0.0271757" quat="0.1331386 0.6120107 0.1068631 0.7722029"
+          mass="0.1719" diaginertia="4.8220579e-05 4.9651995e-05 5.2747426e-05"/>
+        <joint name="r_hip_yaw_joint" axis="0 0 1" range="-0.59341 1.8605"/>
+        <geom class="visual" mesh="r_hip_yaw_link"/>
+        <geom name="r_hip_yaw_geom" class="collision" type="capsule" size="0.019 0.010"
+          pos="0 0 -0.024"/>
+        <body name="r_hip_roll_link" pos="0.00098178 0 -0.0289">
+          <inertial pos="0.0102361 -0.0202023 0" quat="0 0.4091016 0.9124889 0"
+            mass="0.0137" diaginertia="1.9226152e-06 5.6673848e-06 5.82e-06"/>
+          <joint name="r_hip_roll_joint" axis="1 0 0" range="-0.34208 0.82729"/>
+          <geom class="visual" mesh="r_hip_roll_link"/>
+          <geom name="r_hip_roll_geom" class="collision" type="sphere" size="0.021"
+            pos="0.0015 -0.009 0"/>
+          <body name="r_hip_pitch_link" pos="0 -0.055182 0">
+            <inertial pos="-0.00010886 0.00044975 -0.0250152" quat="0.707277 0.02770226 0.7058887 -0.02670182"
+              mass="0.3047" diaginertia="8.6448899e-05 0.00027343112 0.00027498998"/>
+            <joint name="r_hip_pitch_joint" axis="0 1 0" range="-3.9148 1.9443"/>
+            <geom class="visual" mesh="r_hip_pitch_link"/>
+            <geom name="r_hip_pitch_geom" class="collision" type="capsule" size="0.021 0.026"
+              pos="0 0 -0.026"/>
+            <body name="r_calf_link" pos="0 0 -0.05">
+              <inertial pos="-2.198e-05 -0.00096356 -0.0474585" quat="0.5738143 0.4097067 -0.3523033 0.6154347"
+                mass="0.1561" diaginertia="4.0913514e-05 6.1333079e-05 6.3093406e-05"/>
+              <joint name="r_calf_joint" axis="0 1 0" range="-1.9914 1.9914"/>
+              <geom class="visual" mesh="r_calf_link"/>
+              <!-- The calf is a two-pronged fork that straddles the ankle; two
+                   capsules follow the prongs instead of one solid body, so the
+                   ankle stays free to swing and the prong tips still collide. -->
+              <geom name="r_calf_geom" class="collision" type="capsule" size="0.008 0.026"
+                fromto="0 -0.012 -0.004 0 -0.012 -0.056"/>
+              <geom name="r_calf_geom_inner" class="collision" type="capsule" size="0.008 0.026"
+                fromto="0 0.012 -0.004 0 0.012 -0.056"/>
+              <site name="r_foot" pos="0.0103 0.00225 -0.0410" size="0.006" rgba="1 0.5 0 1"/>
+              <body name="r_ankle_link" pos="0 0 -0.05">
+                <inertial pos="0.00806379 0.00550462 -0.0233033" quat="0.9732933 0.1828342 0.09555209 -0.1007055"
+                  mass="0.0593" diaginertia="2.7017982e-05 3.6300898e-05 4.3051121e-05"/>
+                <joint name="r_ankle_joint" axis="0 1 0" range="-1.4294 1.7331"/>
+                <geom class="visual" mesh="r_ankle_link"/>
+                <!-- Sole pad. The CAD sole is a domed rubber face: its lowest
+                     surface spans z = -0.0351..-0.0410 in this link frame with
+                     a 2.6 deg roll about x. A flat 80 x 50 mm pad is fitted at
+                     the lowest surface (bottom plane -0.0410) so the sole never
+                     sinks through the floor; the 2.6 deg dome is a known
+                     approximation that keeps the contact model simple. -->
+                <geom name="r_foot_geom" class="foot_pad" size="0.040 0.025 0.003"
+                  pos="0.0103 0.00225 -0.0380"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <body name="l_hip_yaw_link" pos="0 0.0275 -0.0411">
+        <inertial pos="0.00234956 -0.00018006 -0.0271358" quat="0.7694416 0.03708251 0.6372996 0.02082518"
+          mass="0.1719" diaginertia="4.846013e-05 4.9463355e-05 5.2636515e-05"/>
+        <joint name="l_hip_yaw_joint" axis="0 0 1" range="-1.8605 0.92153"/>
+        <geom class="visual" mesh="l_hip_yaw_link"/>
+        <geom name="l_hip_yaw_geom" class="collision" type="capsule" size="0.019 0.010"
+          pos="0 0 -0.024"/>
+        <body name="l_hip_roll_link" pos="0.00098178 0 -0.0289">
+          <inertial pos="0.0102361 0.0202023 0" quat="0 0.9124889 -0.4091016 0"
+            mass="0.0137" diaginertia="1.9226152e-06 5.6673848e-06 5.82e-06"/>
+          <joint name="l_hip_roll_joint" axis="1 0 0" range="-0.82729 0.34208"/>
+          <geom class="visual" mesh="l_hip_roll_link"/>
+          <geom name="l_hip_roll_geom" class="collision" type="sphere" size="0.021"
+            pos="0.0015 0.009 0"/>
+          <body name="l_hip_pitch_link" pos="0 0.055182 0">
+            <inertial pos="-0.00010886 -0.00044973 -0.0249701" quat="0.7072815 0.02758429 -0.7058818 0.02688609"
+              mass="0.3047" diaginertia="8.6449079e-05 0.00027343092 0.00027499"/>
+            <joint name="l_hip_pitch_joint" axis="0 1 0" range="-3.9148 1.9443"/>
+            <geom class="visual" mesh="l_hip_pitch_link"/>
+            <geom name="l_hip_pitch_geom" class="collision" type="capsule" size="0.021 0.026"
+              pos="0 0 -0.026"/>
+            <body name="l_calf_link" pos="0 0 -0.05">
+              <inertial pos="-2.198e-05 0.00096358 -0.047246" quat="0.5982821 -0.3842459 -0.3751187 -0.5947264"
+                mass="0.1561" diaginertia="4.0795879e-05 6.1182422e-05 6.3011698e-05"/>
+              <joint name="l_calf_joint" axis="0 1 0" range="-1.9914 1.9914"/>
+              <geom class="visual" mesh="l_calf_link"/>
+              <geom name="l_calf_geom" class="collision" type="capsule" size="0.008 0.026"
+                fromto="0 -0.012 -0.004 0 -0.012 -0.056"/>
+              <geom name="l_calf_geom_inner" class="collision" type="capsule" size="0.008 0.026"
+                fromto="0 0.012 -0.004 0 0.012 -0.056"/>
+              <site name="l_foot" pos="0.0103 -0.00225 -0.0410" size="0.006" rgba="1 0.5 0 1"/>
+              <body name="l_ankle_link" pos="0 0 -0.05">
+                <inertial pos="0.00806379 -0.00550459 -0.0233033" quat="0.9732933 -0.1828342 0.09555209 0.1007055"
+                  mass="0.0593" diaginertia="2.7017982e-05 3.6300898e-05 4.3051121e-05"/>
+                <joint name="l_ankle_joint" axis="0 1 0" range="-1.4294 1.7331"/>
+                <geom class="visual" mesh="l_ankle_link"/>
+                <geom name="l_foot_geom" class="foot_pad" size="0.040 0.025 0.003"
+                  pos="0.0103 -0.00225 -0.0380"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <body name="neck_pitch_link" pos="0.016 0 0.0265">
+        <inertial pos="-0.00011083 0 0.0275227" quat="0.7071068 0 -0.7071068 0"
+          mass="0.29928161" diaginertia="8.45394e-05 0.00030513 0.0003089"/>
+        <joint name="neck_pitch_joint" axis="0 1 0" range="-1.571 1.81514"/>
+        <geom class="visual" mesh="neck_pitch_link"/>
+        <geom name="neck_pitch_geom" class="collision" type="capsule" size="0.018 0.02"
+          pos="0 0 0.028"/>
+        <body name="head_pitch_link" pos="0 0 0.055091">
+          <inertial pos="7.046e-05 -0.00145757 0.0189201" quat="0.7071068 0 -0.7071068 0"
+            mass="0.02569998" diaginertia="8.87347e-06 9.685e-06 9.70847e-06"/>
+          <joint name="head_pitch_joint" axis="0 1 0" range="-1.91986 1.91986"/>
+          <geom class="visual" mesh="head_pitch_link"/>
+          <geom name="head_pitch_geom" class="collision" type="sphere" size="0.017"/>
+          <body name="head_yaw_link" pos="0.00017767 -0.00151 0.032992">
+            <inertial pos="-0.0128866 0 0.0219235" quat="0.7063921 0.7063921 -0.0317832 0.0317832"
+              mass="0.07898374" diaginertia="1.4964996e-05 2.1785004e-05 2.65e-05"/>
+            <joint name="head_yaw_joint" axis="0 0 1" range="-2.967 2.967"/>
+            <geom class="visual" mesh="head_yaw_link"/>
+            <geom name="head_yaw_geom" class="collision" type="sphere" size="0.028"
+              pos="0 0 0.02"/>
+            <body name="head_roll_link" pos="-0.038049 9.2437e-05 0.025397">
+              <inertial pos="0.0437407 -3.9e-07 0.00901998" quat="0 -0.9989375 0 -0.04608453"
+                mass="0.47079671" diaginertia="0.00073816781 0.00135849 0.0017293322"/>
+              <joint name="head_roll_joint" axis="1 0 0" range="-0.436 0.436"/>
+              <geom class="visual" mesh="head_roll_link"/>
+              <!-- Flat top: local +z is the head's crown, which the roll task's
+                   head-pivot latch and contact sensor depend on. No rotation. -->
+              <geom name="head_roll_geom" class="collision" type="box" size="0.085 0.062 0.045"
+                pos="0.039 0 0.029"/>
+              <body name="mouth_link" pos="0.01911 -9.2437e-05 0.00042317">
+                <inertial pos="0.0659028 -0.00207 -0.00695271" quat="0.009569691 0.707042 -0.707042 -0.009569691"
+                  mass="0.01391593" diaginertia="2.945e-05 3.1412223e-05 5.9503377e-05"/>
+                <joint name="mouth_joint" axis="0 1 0" range="0 0.23"/>
+                <geom class="visual" mesh="mouth_link"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <contact>
+    <!-- Grandparent/grandchild pairs that overlap across the joint range;
+         direct parent/child pairs are excluded by MuJoCo already. -->
+    <exclude body1="base_link" body2="r_hip_roll_link"/>
+    <exclude body1="base_link" body2="l_hip_roll_link"/>
+    <exclude body1="r_hip_pitch_link" body2="r_calf_link"/>
+    <exclude body1="l_hip_pitch_link" body2="l_calf_link"/>
+  </contact>
+
+  <!-- Actuator order is the policy control order: left leg (5), right leg (5),
+       head (4), then the mouth servo, which stays outside the policy slice.
+       There is no wheel-velocity actuator on this robot. -->
+  <actuator>
+    <position class="leg_servo" name="l_hip_yaw_joint" joint="l_hip_yaw_joint"
+      ctrlrange="-1.8605 0.92153"/>
+    <position class="leg_servo" name="l_hip_roll_joint" joint="l_hip_roll_joint"
+      ctrlrange="-0.82729 0.34208"/>
+    <position class="leg_servo" name="l_hip_pitch_joint" joint="l_hip_pitch_joint"
+      ctrlrange="-3.9148 1.9443"/>
+    <position class="leg_servo" name="l_calf_joint" joint="l_calf_joint"
+      ctrlrange="-1.9914 1.9914"/>
+    <position class="leg_servo" name="l_ankle_joint" joint="l_ankle_joint"
+      ctrlrange="-1.4294 1.7331"/>
+    <position class="leg_servo" name="r_hip_yaw_joint" joint="r_hip_yaw_joint"
+      ctrlrange="-0.59341 1.8605"/>
+    <position class="leg_servo" name="r_hip_roll_joint" joint="r_hip_roll_joint"
+      ctrlrange="-0.34208 0.82729"/>
+    <position class="leg_servo" name="r_hip_pitch_joint" joint="r_hip_pitch_joint"
+      ctrlrange="-3.9148 1.9443"/>
+    <position class="leg_servo" name="r_calf_joint" joint="r_calf_joint"
+      ctrlrange="-1.9914 1.9914"/>
+    <position class="leg_servo" name="r_ankle_joint" joint="r_ankle_joint"
+      ctrlrange="-1.4294 1.7331"/>
+    <position class="head_servo" name="neck_pitch_joint" joint="neck_pitch_joint"
+      ctrlrange="-1.571 1.81514"/>
+    <position class="head_servo" name="head_pitch_joint" joint="head_pitch_joint"
+      ctrlrange="-1.91986 1.91986"/>
+    <position class="head_servo" name="head_yaw_joint" joint="head_yaw_joint"
+      ctrlrange="-2.967 2.967"/>
+    <position class="head_servo" name="head_roll_joint" joint="head_roll_joint"
+      ctrlrange="-0.436 0.436"/>
+    <position class="head_servo" name="mouth_joint" joint="mouth_joint" ctrlrange="0 0.23"/>
+  </actuator>
+
+  <sensor>
+    <gyro site="imu" name="gyro" cutoff="34.9" noise="0.0005"/>
+    <accelerometer site="imu" name="accelerometer" cutoff="157" noise="0.01"/>
+    <velocimeter site="imu" name="local_linvel"/>
+    <framezaxis objtype="site" objname="imu" name="upvector"/>
+  </sensor>
+</mujoco>

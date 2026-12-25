@@ -190,6 +190,11 @@ class _FootContactTerm(SensorTermBase):
         return self._contact_feet(env)
 
     def _contact_feet(self, env: ManagerBasedRlEnv) -> torch.Tensor:
+        if getattr(env.scene, "read_plan", None) is None:
+            # ObservationManager probes term shapes in its constructor, before the
+            # packed read plan exists. Report "no contact" so the probe has the
+            # declared per-foot width without reading state.
+            return torch.zeros((env.num_envs, self.num_feet), dtype=torch.bool, device=env.device)
         contact = self._contact_values(env)
         device = contact.device
         if self._group_columns is not None:
@@ -549,6 +554,17 @@ class foot_height(ManagerTermBase):
         asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
     ) -> torch.Tensor:
         del asset_cfg
+        read_plan = getattr(env.scene, "read_plan", None)
+        if read_plan is None:
+            # The ObservationManager probes every term's shape in its constructor,
+            # before the scene compiles the packed read plan. Return a zero probe
+            # with the declared width, the same contract `joint_view` uses, so the
+            # width is validated without touching state that does not exist yet.
+            return torch.zeros(
+                (env.num_envs, len(self._body_names)),
+                dtype=torch.float32,
+                device=env.device,
+            )
         body = _feet_body_tensor_view(self.name, env, self._asset_cfg, self._body_names)
         return body.pos_w[:, :, 2]
 
@@ -574,6 +590,10 @@ class foot_air_time(_FootContactTerm):
 
     def __call__(self, env: ManagerBasedRlEnv, **params: Any) -> torch.Tensor:
         del params
+        if getattr(env.scene, "read_plan", None) is None:
+            # Shape probe from the ObservationManager constructor: return the
+            # current buffer without advancing the timer on a measurement-free step.
+            return self._air_time.clone()
         contact = self._contact_feet(env)
         step_dt = require_real(self.name, "step_dt", env.step_dt, minimum=0.0, strict_minimum=True)
         self._air_time = torch.where(
@@ -611,6 +631,15 @@ class foot_contact_forces(_FootContactTerm):
 
     def __call__(self, env: ManagerBasedRlEnv, **params: Any) -> torch.Tensor:
         del params
+        read_plan = getattr(env.scene, "read_plan", None)
+        if read_plan is None:
+            # ObservationManager probes shape before the packed read plan exists;
+            # see the same guard in `foot_height`.
+            return torch.zeros(
+                (env.num_envs, self._flat_width),
+                dtype=torch.float32,
+                device=env.device,
+            )
         forces = self._force_values(env)
         return forces.sign() * forces.abs().log1p()
 

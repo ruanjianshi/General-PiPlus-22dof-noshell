@@ -141,6 +141,30 @@ class UFOLearner:
             raise TypeError("UFO env observation map must contain tensor 'obs'")
         return tensor
 
+    def _scatter_reset_rows(
+        self, reset_state_vec: torch.Tensor, done_ids: torch.Tensor, template: torch.Tensor
+    ) -> torch.Tensor:
+        """Write a partial reset's rows into a full-width carrier.
+
+        ``env.reset(done_ids)`` may return only the finished rows while callers
+        merge against a full-width ``next_obs``. Resolve that shape mismatch in
+        one place instead of at each merge site.
+        """
+        num_envs = template.shape[0]
+        rows = reset_state_vec.shape[0]
+        if rows == num_envs:
+            selected = reset_state_vec[done_ids]
+        elif rows == done_ids.numel():
+            selected = reset_state_vec
+        else:
+            raise RuntimeError(
+                f"UFO reset returned {rows} rows for {done_ids.numel()} finished "
+                f"worlds out of {num_envs}"
+            )
+        full = template.clone()
+        full[done_ids] = selected
+        return full
+
     def _compose_obs(
         self,
         state_vec: torch.Tensor,
@@ -270,26 +294,41 @@ class UFOLearner:
             done_ids = done.nonzero(as_tuple=False).flatten()
             reset_obs_map, _ = self.env.reset(done_ids)
             reset_state_vec = self._obs_map_state(reset_obs_map).detach().clone()
-            if reset_state_vec.shape[0] == self.env.num_envs:
-                reset_state_selected = reset_state_vec[done_ids]
-            else:
-                reset_state_selected = reset_state_vec
+            # A partial reset returns only the finished rows, while
+            # ``next_obs`` is full width. Scatter the reset rows into a
+            # full-width carrier so the merge sees matching shapes.
+            reset_state_full = self._scatter_reset_rows(
+                reset_state_vec, done_ids, next_obs["state"]
+            )
+            reset_state_selected = reset_state_full[done_ids]
             self.history.reset(done_ids)
-            reset_privileged = self.command.privileged_obs().detach().clone()
-            reset_last_action = self.command.a_prev.detach().clone()
-            reset_hist_full = self.history.current().detach().clone()
+            # ``env.reset`` refreshes the whole world, so these read full width.
+            # Indexing them by ``done_ids`` before ``torch.where`` would narrow
+            # the branch to the finished rows and break broadcasting against the
+            # full-width ``next_obs``; scatter only when the source is narrow.
+            reset_privileged = self._scatter_reset_rows(
+                self.command.privileged_obs().detach().clone(),
+                done_ids,
+                next_obs["privileged_state"],
+            )
+            reset_last_action = self._scatter_reset_rows(
+                self.command.a_prev.detach().clone(), done_ids, next_obs["last_action"]
+            )
+            reset_hist_full = self._scatter_reset_rows(
+                self.history.current().detach().clone(), done_ids, next_obs["history_actor"]
+            )
             reset_frame0 = state_frame_vector(reset_state_selected, reset_last_action[done_ids])
             self.history.push(reset_frame0, done_ids)
             next_obs = {
-                "state": torch.where(done[:, None], reset_state_selected, next_obs["state"]),
+                "state": torch.where(done[:, None], reset_state_full, next_obs["state"]),
                 "privileged_state": torch.where(
-                    done[:, None], reset_privileged[done_ids], next_obs["privileged_state"]
+                    done[:, None], reset_privileged, next_obs["privileged_state"]
                 ),
                 "last_action": torch.where(
-                    done[:, None], reset_last_action[done_ids], next_obs["last_action"]
+                    done[:, None], reset_last_action, next_obs["last_action"]
                 ),
                 "history_actor": torch.where(
-                    done[:, None], reset_hist_full[done_ids], next_obs["history_actor"]
+                    done[:, None], reset_hist_full, next_obs["history_actor"]
                 ),
             }
         self.obs = {key: value.detach().clone() for key, value in next_obs.items()}

@@ -1,6 +1,10 @@
 defaults:
   - _self_
-  - task: pi_plus_ufo/mujoco
+  # mjwarp is the default: it trains this task ~6.5x faster than the mujoco
+  # backend (615 ms/iter vs 4000 ms/iter at 256 envs on an RTX 5060 Ti) and the
+  # 4096-env run holds 14.6 of 16.3 GiB. Select mujoco explicitly on a host
+  # without CUDA.
+  - task: pi_plus_ufo/mjwarp
 
 # UFO (RoboParty Lab) multi-design learner settings for pi_plus.
 # algorithm=fb/fb_cpr_aux (FB-CPR-Aux baseline), tech (TeCH), ibfm (I-BFM LOGO),
@@ -13,7 +17,9 @@ algo:
   checkpoint: -1
   resume: false
   seed: 0
-  num_envs: 1024
+  # 4096 matches the SuperMimic recipe and was verified on this host: 400
+  # iterations at 4096 held a 14.6 GiB peak on a 16.3 GiB card.
+  num_envs: 4096
   iterations: 8000
   log_every: 50
   ckpt_every: 2000
@@ -137,7 +143,11 @@ algo:
   num_seed_steps: 10240
   update_agent_every: 1024
   num_agent_updates: 16
-  buffer_size: 5120000
+  # Online replay capacity, in transitions. Each row is ~1746 fp32 values
+  # (~7 KB), so the upstream 5_120_000 needs ~33 GB of host RAM and stalls a
+  # 31 GB machine on first allocation. 100_000 keeps the seed/update samples
+  # several thousand times over at ~0.65 GB; raise it only on a larger host.
+  buffer_size: 100000
   buffer_device: cpu
   checkpoint_every_steps: 5000000
   log_every_steps: 100000

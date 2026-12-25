@@ -1,4 +1,4 @@
-# CyberDuck V2 forward-roll deployment package (v5, true head-top-pivot roll)
+# CyberDuck Wheel forward-roll deployment package (v5, true head-top-pivot roll)
 
 v5 replaces the rejected v4 (which flopped prone). It implements the correct
 forward-roll contact sequence:

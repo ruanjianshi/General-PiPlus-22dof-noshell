@@ -8,6 +8,17 @@ training:
   sim_backend: mjwarp
 
 env:
-  mjwarp_nconmax: 96
-  mjwarp_njmax: 400
+  # Per-environment collision/constraint capacity. These are multiplied by
+  # num_envs when the mjwarp backend allocates, so a value tuned for a small
+  # env count exhausts the device at 4096.
+  #
+  # Measured on a 16 GiB RTX 5060 Ti at num_envs=4096:
+  #   nconmax=32 / njmax=120  -> OK
+  #   nconmax=48 / njmax=200  -> OK
+  #   nconmax=64 / njmax=240  -> CUDA graph capture OOM
+  #   nconmax=96 / njmax=400  -> CUDA graph capture OOM
+  # 48/200 is the largest value verified to fit; raise both together and
+  # re-check the first iteration, which is where capture happens.
+  mjwarp_nconmax: 48
+  mjwarp_njmax: 200
   autoreset_cuda_graph: true

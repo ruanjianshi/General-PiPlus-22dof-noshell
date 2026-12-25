@@ -1,4 +1,4 @@
-# CyberDuck V2 侧向移动 v6（残差块 PPO 微调 hip_yaw/航向偏置）
+# CyberDuck Wheel 侧向移动 v6（残差块 PPO 微调 hip_yaw/航向偏置）
 
 > 问题记录与后续彻底修复验收标准见 `docs/cyberduck/cyberduck_side_step_hip_yaw_issue_zh.md`。
 

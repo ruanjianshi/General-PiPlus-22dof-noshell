@@ -171,7 +171,7 @@
       "finite_validation_interval": 32,
       "mjwarp_overflow_check_interval": 0,
       "scene": {
-        "model_file": "src/unilab/assets/robots/cyberduck/scene_flat.xml",
+        "model_file": "src/unilab/assets/robots/cyberduck-wheel/scene_flat.xml",
         "default_keyframe_name": "home",
         "entities": {
           "robot": {
@@ -1235,14 +1235,14 @@
         "func": "unilab.tasks.locomotion.cyberduck.roll_terms.CyberDuckRollActionReferenceReward",
         "weight": 0.0,
         "params": {
-          "action_table_path": "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab/deploy/cyberduck_roll_v6/roll_actions_120x14.npy"
+          "action_table_path": "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab/deploy/cyberduck-wheel/cyberduck_roll_v6/roll_actions_120x14.npy"
         }
       },
       "roulade_reference": {
         "func": "unilab.tasks.locomotion.cyberduck.roll_terms.CyberDuckRollReferenceReward",
         "weight": 0.0,
         "params": {
-          "reference_path": "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab/deploy/cyberduck_roll_v6/roll_v6_reference.npz",
+          "reference_path": "/Users/xiaoq/Library/Mobile Documents/com~apple~CloudDocs/CodeBase/UniLab/deploy/cyberduck-wheel/cyberduck_roll_v6/roll_v6_reference.npz",
           "sigma_g": 0.25,
           "sigma_pose": 0.35,
           "sigma_gyro": 2.0,

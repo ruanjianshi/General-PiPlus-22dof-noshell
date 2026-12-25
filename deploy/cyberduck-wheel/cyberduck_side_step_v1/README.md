@@ -1,4 +1,4 @@
-# CyberDuck V2 侧向移动（Side-Step）部署包 v1
+# CyberDuck Wheel 侧向移动（Side-Step）部署包 v1
 
 来源：UniLab 任务 `CyberDuckSideStepFlat`，run `2026-12-14_08-18-29_mujoco`，
 最终 checkpoint `model_28500.pt`（ONNX 与 checkpoint 权重逐项一致，已校验）。
@@ -77,14 +77,14 @@ r_hip_yaw 0, r_hip_roll 0, r_hip_pitch 1.134464, r_calf -1.151917, r_ankle 0`。
 ## 使用示例
 
 ```bash
-cd deploy/cyberduck_side_step_v1
+cd deploy/cyberduck-wheel/cyberduck_side_step_v1
 python cyberduck_side_step_policy.py          # 自测
 ```
 
 ```python
 from cyberduck_side_step_policy import CyberDuckSideStepPolicy, projected_gravity_from_quaternion_wxyz
 
-policy = CyberDuckSideStepPolicy("deploy/cyberduck_side_step_v1")
+policy = CyberDuckSideStepPolicy("deploy/cyberduck-wheel/cyberduck_side_step_v1")
 policy.reset(phase=0.0)
 # 50 Hz 循环
 out = policy.step(

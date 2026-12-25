@@ -1,4 +1,4 @@
-"""Deployment runner for the CyberDuck V2 trained forward-roll policy v1.
+"""Deployment runner for the CyberDuck Wheel trained forward-roll policy v1.
 
 Self-contained: requires only numpy + onnxruntime.  The ONNX is the complete
 learned closed-loop policy (linear state-feedback branch + Fourier-time MLP
@@ -23,20 +23,50 @@ import numpy as np
 import onnxruntime as ort
 
 DEFAULT_JOINT_POSITION = {
-    "l_hip_yaw_joint": 0.0, "l_hip_roll_joint": 0.0, "l_hip_pitch_joint": 1.134464, "l_calf_joint": -1.151917,
-    "l_ankle_joint": 0.0, "neck_pitch_joint": -1.521229, "head_pitch_joint": 1.451416, "head_yaw_joint": 0.0,
-    "head_roll_joint": 0.0, "r_hip_yaw_joint": 0.0, "r_hip_roll_joint": 0.0, "r_hip_pitch_joint": 1.134464,
-    "r_calf_joint": -1.151917, "r_ankle_joint": 0.0,
+    "l_hip_yaw_joint": 0.0,
+    "l_hip_roll_joint": 0.0,
+    "l_hip_pitch_joint": 1.134464,
+    "l_calf_joint": -1.151917,
+    "l_ankle_joint": 0.0,
+    "neck_pitch_joint": -1.521229,
+    "head_pitch_joint": 1.451416,
+    "head_yaw_joint": 0.0,
+    "head_roll_joint": 0.0,
+    "r_hip_yaw_joint": 0.0,
+    "r_hip_roll_joint": 0.0,
+    "r_hip_pitch_joint": 1.134464,
+    "r_calf_joint": -1.151917,
+    "r_ankle_joint": 0.0,
 }
 ENTITY_JOINT_ORDER = [
-    "l_hip_yaw_joint", "l_hip_roll_joint", "l_hip_pitch_joint", "l_calf_joint", "l_ankle_joint",
-    "neck_pitch_joint", "head_pitch_joint", "head_yaw_joint", "head_roll_joint",
-    "r_hip_yaw_joint", "r_hip_roll_joint", "r_hip_pitch_joint", "r_calf_joint", "r_ankle_joint",
+    "l_hip_yaw_joint",
+    "l_hip_roll_joint",
+    "l_hip_pitch_joint",
+    "l_calf_joint",
+    "l_ankle_joint",
+    "neck_pitch_joint",
+    "head_pitch_joint",
+    "head_yaw_joint",
+    "head_roll_joint",
+    "r_hip_yaw_joint",
+    "r_hip_roll_joint",
+    "r_hip_pitch_joint",
+    "r_calf_joint",
+    "r_ankle_joint",
 ]
 OBS_JOINT_POS_ORDER = [
-    "l_hip_yaw_joint", "l_hip_roll_joint", "l_hip_pitch_joint", "l_calf_joint",
-    "neck_pitch_joint", "head_pitch_joint", "head_yaw_joint", "head_roll_joint",
-    "r_hip_yaw_joint", "r_hip_roll_joint", "r_hip_pitch_joint", "r_calf_joint",
+    "l_hip_yaw_joint",
+    "l_hip_roll_joint",
+    "l_hip_pitch_joint",
+    "l_calf_joint",
+    "neck_pitch_joint",
+    "head_pitch_joint",
+    "head_yaw_joint",
+    "head_roll_joint",
+    "r_hip_yaw_joint",
+    "r_hip_roll_joint",
+    "r_hip_pitch_joint",
+    "r_calf_joint",
 ]
 ACTION_JOINT_ORDER = OBS_JOINT_POS_ORDER
 CONTROL_DT_S = 0.02
@@ -50,7 +80,9 @@ _HAT_SPACING = 1.0 / 12.0
 class CyberDuckRollPolicy:
     def __init__(self, model_dir: str | Path):
         model_dir = Path(model_dir)
-        self.session = ort.InferenceSession(str(model_dir / "policy.onnx"), providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(
+            str(model_dir / "policy.onnx"), providers=["CPUExecutionProvider"]
+        )
         self.step_index = 0
 
     def reset(self) -> None:
@@ -62,7 +94,10 @@ class CyberDuckRollPolicy:
 
     def _obs(self, ang_vel, gravity_body, joint_pos, joint_vel) -> np.ndarray:
         jp = np.array(
-            [joint_pos.get(n, DEFAULT_JOINT_POSITION[n]) - DEFAULT_JOINT_POSITION[n] for n in OBS_JOINT_POS_ORDER],
+            [
+                joint_pos.get(n, DEFAULT_JOINT_POSITION[n]) - DEFAULT_JOINT_POSITION[n]
+                for n in OBS_JOINT_POS_ORDER
+            ],
             dtype=np.float32,
         )
         if isinstance(joint_vel, dict):

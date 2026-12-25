@@ -68,7 +68,13 @@ class UniformPoseCommand(CommandTerm):
             raise ValueError("UniformPoseCommandCfg zero_command_prob must be within [0, 1]")
         self._zero_command_prob = probability
         super().__init__(cfg, env)
-        self._command = torch.zeros((self.num_envs, len(ranges)), dtype=torch.float32)
+        # Must live on the env device: the observation manager rejects a term
+        # that returns a CPU tensor when the env runs on CUDA. `_resample_command`
+        # writes host-sampled values into this buffer, and `copy_` handles the
+        # host->device move.
+        self._command = torch.zeros(
+            (self.num_envs, len(ranges)), dtype=torch.float32, device=self._device
+        )
 
     @staticmethod
     def _validated_ranges(ranges: object) -> tuple[tuple[float, float], ...]:

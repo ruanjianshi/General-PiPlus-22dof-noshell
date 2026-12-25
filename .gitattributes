@@ -1,0 +1,5 @@
+# Shared exFAT volume: normalize line endings across macOS and Linux.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf

@@ -1,4 +1,4 @@
-"""Reference deployment runner for the CyberDuck V2 forward-roll model.
+"""Reference deployment runner for the CyberDuck Wheel forward-roll model.
 
 Self-contained: requires only numpy + onnxruntime. The ONNX graph reads the
 59-D roll-task observation and returns the deterministic 14-D raw action.
@@ -14,25 +14,64 @@ import numpy as np
 import onnxruntime as ort
 
 DEFAULT_JOINT_POSITION = {
-    "l_hip_yaw_joint": 0.0, "l_hip_roll_joint": 0.0, "l_hip_pitch_joint": 1.134464, "l_calf_joint": -1.151917,
-    "l_ankle_joint": 0.0, "neck_pitch_joint": -1.521229, "head_pitch_joint": 1.451416, "head_yaw_joint": 0.0,
-    "head_roll_joint": 0.0, "r_hip_yaw_joint": 0.0, "r_hip_roll_joint": 0.0, "r_hip_pitch_joint": 1.134464,
-    "r_calf_joint": -1.151917, "r_ankle_joint": 0.0,
+    "l_hip_yaw_joint": 0.0,
+    "l_hip_roll_joint": 0.0,
+    "l_hip_pitch_joint": 1.134464,
+    "l_calf_joint": -1.151917,
+    "l_ankle_joint": 0.0,
+    "neck_pitch_joint": -1.521229,
+    "head_pitch_joint": 1.451416,
+    "head_yaw_joint": 0.0,
+    "head_roll_joint": 0.0,
+    "r_hip_yaw_joint": 0.0,
+    "r_hip_roll_joint": 0.0,
+    "r_hip_pitch_joint": 1.134464,
+    "r_calf_joint": -1.151917,
+    "r_ankle_joint": 0.0,
 }
 ENTITY_JOINT_ORDER = [
-    "l_hip_yaw_joint", "l_hip_roll_joint", "l_hip_pitch_joint", "l_calf_joint", "l_ankle_joint",
-    "neck_pitch_joint", "head_pitch_joint", "head_yaw_joint", "head_roll_joint",
-    "r_hip_yaw_joint", "r_hip_roll_joint", "r_hip_pitch_joint", "r_calf_joint", "r_ankle_joint",
+    "l_hip_yaw_joint",
+    "l_hip_roll_joint",
+    "l_hip_pitch_joint",
+    "l_calf_joint",
+    "l_ankle_joint",
+    "neck_pitch_joint",
+    "head_pitch_joint",
+    "head_yaw_joint",
+    "head_roll_joint",
+    "r_hip_yaw_joint",
+    "r_hip_roll_joint",
+    "r_hip_pitch_joint",
+    "r_calf_joint",
+    "r_ankle_joint",
 ]
 OBS_JOINT_POS_ORDER = [
-    "l_hip_yaw_joint", "l_hip_roll_joint", "l_hip_pitch_joint", "l_calf_joint",
-    "neck_pitch_joint", "head_pitch_joint", "head_yaw_joint", "head_roll_joint",
-    "r_hip_yaw_joint", "r_hip_roll_joint", "r_hip_pitch_joint", "r_calf_joint",
+    "l_hip_yaw_joint",
+    "l_hip_roll_joint",
+    "l_hip_pitch_joint",
+    "l_calf_joint",
+    "neck_pitch_joint",
+    "head_pitch_joint",
+    "head_yaw_joint",
+    "head_roll_joint",
+    "r_hip_yaw_joint",
+    "r_hip_roll_joint",
+    "r_hip_pitch_joint",
+    "r_calf_joint",
 ]
 ACTION_JOINT_ORDER = [
-    "l_hip_yaw_joint", "l_hip_roll_joint", "l_hip_pitch_joint", "l_calf_joint",
-    "neck_pitch_joint", "head_pitch_joint", "head_yaw_joint", "head_roll_joint",
-    "r_hip_yaw_joint", "r_hip_roll_joint", "r_hip_pitch_joint", "r_calf_joint",
+    "l_hip_yaw_joint",
+    "l_hip_roll_joint",
+    "l_hip_pitch_joint",
+    "l_calf_joint",
+    "neck_pitch_joint",
+    "head_pitch_joint",
+    "head_yaw_joint",
+    "head_roll_joint",
+    "r_hip_yaw_joint",
+    "r_hip_roll_joint",
+    "r_hip_pitch_joint",
+    "r_calf_joint",
 ]
 CLOCK_PERIOD_S = 6.0
 JOINT_POSITION_SCALE = 0.5
@@ -42,7 +81,9 @@ WHEEL_VELOCITY_SCALE = 20.0
 class CyberDuckRollPolicy:
     def __init__(self, model_dir: str | Path):
         model_dir = Path(model_dir)
-        self.session = ort.InferenceSession(str(model_dir / "policy.onnx"), providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(
+            str(model_dir / "policy.onnx"), providers=["CPUExecutionProvider"]
+        )
         self.phase = 0.0
         self.last_action = np.zeros(14, dtype=np.float32)
 
@@ -61,16 +102,30 @@ class CyberDuckRollPolicy:
         return cmd
 
     def _obs(self, ang_vel, gravity_body, joint_pos, joint_vel) -> np.ndarray:
-        jp = np.array([joint_pos.get(n, DEFAULT_JOINT_POSITION[n]) - DEFAULT_JOINT_POSITION[n] for n in OBS_JOINT_POS_ORDER], dtype=np.float32)
-        jv = np.array([joint_vel.get(n, 0.0) if isinstance(joint_vel, dict) else joint_vel[i] for i, n in enumerate(ENTITY_JOINT_ORDER)], dtype=np.float32)
-        return np.concatenate([
-            np.asarray(ang_vel, dtype=np.float32).reshape(3),
-            np.asarray(gravity_body, dtype=np.float32).reshape(3),
-            jp,
-            jv,
-            self.last_action,
-            self._phase_command(),
-        ]).astype(np.float32)
+        jp = np.array(
+            [
+                joint_pos.get(n, DEFAULT_JOINT_POSITION[n]) - DEFAULT_JOINT_POSITION[n]
+                for n in OBS_JOINT_POS_ORDER
+            ],
+            dtype=np.float32,
+        )
+        jv = np.array(
+            [
+                joint_vel.get(n, 0.0) if isinstance(joint_vel, dict) else joint_vel[i]
+                for i, n in enumerate(ENTITY_JOINT_ORDER)
+            ],
+            dtype=np.float32,
+        )
+        return np.concatenate(
+            [
+                np.asarray(ang_vel, dtype=np.float32).reshape(3),
+                np.asarray(gravity_body, dtype=np.float32).reshape(3),
+                jp,
+                jv,
+                self.last_action,
+                self._phase_command(),
+            ]
+        ).astype(np.float32)
 
     def step(self, ang_vel, gravity_body, joint_pos, joint_vel, dt: float = 0.02) -> dict:
         obs = self._obs(ang_vel, gravity_body, joint_pos, joint_vel)[None, :]

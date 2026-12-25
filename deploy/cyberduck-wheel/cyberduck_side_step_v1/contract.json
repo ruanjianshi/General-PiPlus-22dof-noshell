@@ -1,7 +1,7 @@
 {
   "package": "cyberduck_side_step_v1",
   "created": "2026-12-15",
-  "description": "CyberDuck V2 lateral side-step policy deployment contract",
+  "description": "CyberDuck Wheel lateral side-step policy deployment contract",
   "source": {
     "task": "CyberDuckSideStepFlat",
     "run": "2026-12-14_08-18-29_mujoco",
