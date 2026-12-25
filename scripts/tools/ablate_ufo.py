@@ -59,6 +59,16 @@ def probe(ckpt: str, num_prompts: int, device: str) -> dict:
             ],
         )
     override = EnvConfigAdapter(cfg, root_dir=root).build_task_env_cfg_override()
+    # Measure the actor from the clip's own pose: training puts 30% of resets on
+    # the floor to teach get-ups, and only `eval_mode` suppresses that.
+    override = dict(override)
+    commands = dict(override.get("commands", {}))
+    motion_cfg = dict(commands.get("motion", {}))
+    motion_cfg["eval_mode"] = True
+    motion_cfg["obs_noise"] = False
+    commands["motion"] = motion_cfg
+    override["commands"] = commands
+    override["auto_reset"] = False
     env = create_env(cfg, num_envs=1, env_cfg_override=override)
 
     try:

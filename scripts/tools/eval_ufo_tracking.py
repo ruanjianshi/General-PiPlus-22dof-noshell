@@ -206,6 +206,19 @@ def main(argv: list[str] | None = None) -> None:
             ],
         )
     override = EnvConfigAdapter(cfg, root_dir=root).build_task_env_cfg_override()
+    # Evaluation rollouts must start from the clip's own pose. Training drops
+    # 30% of resets to `lie_down_root_z` (0.15 m, rotated -90 deg) to teach
+    # get-ups, and `UFOCommand.reset` only skips that when `eval_mode` is set.
+    # Leaving it on made a third of the clips begin on the floor, so a policy
+    # that tracked perfectly still reported a fall on those.
+    override = dict(override)
+    commands = dict(override.get("commands", {}))
+    motion_cfg = dict(commands.get("motion", {}))
+    motion_cfg["eval_mode"] = True
+    motion_cfg["obs_noise"] = False
+    commands["motion"] = motion_cfg
+    override["commands"] = commands
+    override["auto_reset"] = False
     env = create_env(cfg, num_envs=1, env_cfg_override=override)
 
     try:

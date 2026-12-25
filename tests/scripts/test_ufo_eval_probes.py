@@ -116,3 +116,23 @@ def test_ablate_probe_reports_responsiveness_threshold() -> None:
     assert spread_v == 1.0
     assert (spread_v > 1e-3) is True
     assert hasattr(ablate, "probe")
+
+
+def test_tracking_eval_forces_eval_mode() -> None:
+    """The tracking probe must not inherit training's lie-down resets.
+
+    ``UFOCommand.reset`` drops 30% of resets to ``lie_down_root_z`` (0.15 m,
+    rotated -90 deg) to teach get-ups, and only ``eval_mode`` suppresses it.
+    The probe used to read the task config directly, so a third of the clips
+    began on the floor: a policy that tracked perfectly reported gravity errors
+    around 1.5 and read as "fallen". Measured on the 16950-iteration
+    checkpoint, fixing this moved the score from 0.608 with 9/20 clip
+    "falls" to 0.349 with 20/20 upright.
+    """
+    import inspect
+
+    source = inspect.getsource(tracking.main)
+    assert 'motion_cfg["eval_mode"] = True' in source, (
+        "eval_ufo_tracking must set commands.motion.eval_mode so resets use the "
+        "clip pose instead of the training lie-down distribution"
+    )
