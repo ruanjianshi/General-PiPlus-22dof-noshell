@@ -62,6 +62,12 @@ def evaluate_clip(
     ``zero_policy`` replaces the actor with a zero action — the "does nothing"
     baseline. A checkpoint that scores worse than this baseline has not learned
     to track at all.
+
+    Device contract: the backend may pin the world to a device other than the
+    policy device (``--backend mjwarp --device cpu`` keeps the simulation on
+    CUDA). Every tensor read out of the env is therefore converted to the
+    policy ``device`` before it meets policy-side tensors, and the action is
+    converted back to ``env.device`` before ``env.step``.
     """
     command = env.command_manager.get_term("motion")
     clip_start = int(motion.clip_start[clip_id])
@@ -89,7 +95,7 @@ def evaluate_clip(
 
     history = HistoryBuffer(1, device)
     history.reset()
-    history.push(state_frame_vector(current_obs, command.a_prev.clone()))
+    history.push(state_frame_vector(current_obs, command.a_prev.to(device).clone()))
 
     num_joints = command.default_q.shape[-1]
     # ``obs`` carries ``dof_pos = joint_pos - default_pose``, not absolute joint
@@ -136,15 +142,16 @@ def evaluate_clip(
             if zero_policy
             else agent.act(policy_obs, z, mean=True)
         )
-        stepped = env.step(action)
+        stepped = env.step(action.to(device=env.device, dtype=torch.float32))
         stepped_obs = stepped.obs if hasattr(stepped, "obs") else stepped[0]
         completed += 1
-        # The task now terminates on a fall and truncates at the clip end, and
-        # ``auto_reset`` is off, so a finished world must not be stepped again.
-        # Stop this clip's rollout and report how it ended.
+        # A finished world is left pending by ``auto_reset=False``; the loop must
+        # stop here and let ``evaluate_clip`` reset it before the next step.
         terminated = bool(stepped.terminated[0])
         truncated = bool(stepped.truncated[0])
-        history.push(state_frame_vector(stepped_obs["obs"].to(device), command.a_prev.clone()))
+        history.push(
+            state_frame_vector(stepped_obs["obs"].to(device), command.a_prev.to(device).clone())
+        )
 
         # Compare the stepped simulator state with the reference at the same frame.
         obs = stepped_obs["obs"][0].to(device)
@@ -203,6 +210,13 @@ def evaluate_clip(
     # the aggregate report compares them against the same clip's reference.
     foot_pitch = _mean(posture["foot_pitch"])
     head_pitch = _mean(posture["head_pitch"])
+
+    # ``auto_reset=False``: a world that ended during this clip stays pending,
+    # and the Manager refuses the next ``step()`` ("environments [N] must be
+    # reset before step()"). Retire that episode here so the next clip starts
+    # from a clean env instead of inheriting this clip's pending mask.
+    done_ids = torch.zeros(1, dtype=torch.int64, device=env.device)
+    env.reset(done_ids)
     return {
         "clip": motion.names[clip_id],
         "frames": int(horizon),

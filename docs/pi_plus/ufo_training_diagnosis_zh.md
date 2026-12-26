@@ -337,3 +337,85 @@ UFO checkpoint **包含优化器状态**（与 SuperMimic 的 `ckpt_*.pt` 不同
 | `scripts/tools/ufo_train_until.sh` | 按截止时间链式续训 |
 | `scripts/tools/ufo_overnight.sh` | 夜间训练 + 自动评估 + 报告 |
 | `tests/scripts/test_ufo_eval_probes.py` | 上述指标的纯逻辑测试 |
+
+## 12. "actor 忽略 z" 的复查（2026-12-25）
+
+### 12.1 结论：这个现象大部分是探针造成的，不是 checkpoint 的性质
+
+`ablate_ufo.py` 原来**只建一个 env、reset 一次**，然后在这个**单一状态**上量
+9 个 prompt 的动作散布。UFO 的 reset 有 `lie_down_prob=0.3` 的躺倒初始化，而躺倒
+状态下训练好的 actor 本来就退化成"每个 prompt 给同一个饱和动作"。于是同一个
+checkpoint 的判定完全由那一次 reset 抽到站着还是躺着决定。
+
+实证（`2026-12-24_22-47-26_mjwarp/last.pt`，连跑 10 次原探针）：
+
+| 运行 | `action_std` | `responsive` |
+|---:|---:|---|
+| 1 | 1.6e-05 | ❌ |
+| 2 | 0.312 | ✅ |
+| 3 | 0.313 | ✅ |
+| 4 | 0.393 | ✅ |
+| 5 | 0.285 | ✅ |
+| 6 | 0.439 | ✅ |
+| 7 | 0.605 | ✅ |
+| 8 | 0.485 | ✅ |
+| 9 | 0.046 | ✅ |
+| 10 | 0.019 | ✅ |
+
+**同一个文件，9/10 说"响应"，1/10 说"零响应"**，而夜间报告只留了那一次。
+
+按状态分组的实测（128 个 world，每个 world 内换 8 个 prompt）：
+
+| 状态 | `std_across_z` 均值 | 饱和率 |
+|---|---:|---:|
+| reset 时直立（n=96） | 0.137 | 0.13 |
+| reset 时躺倒（n≈32） | 0.133 | 0.23 |
+| 旧版 `2026-12-24` run（全程） | — | **0.73–0.93** |
+
+旧版 run 的 checkpoint 在直立状态也明显更饱和（`pre-tanh |pre|` 均值 15.4、
+`|mu|>0.99` 占 84%），新版 `2026-12-23` no-termination run 的同一指标是
+`|pre|`≈0.6、饱和率 5%。差别来自配置：`2026-12-24_*` 三个 run 都带
+`fallen` + `clip_end` 终止，`2026-12-23` 只有 `timeout`（见第 7 节，那两段终止
+已被证明有害并回滚）。**终止切碎 episode 才是这一轮饱和的配置原因**，不是
+`z` 通路。
+
+### 12.2 探针修复
+
+- `ablate_ufo.py`：`num_states` 个 world、`num_prompts` 个专家 prompt + 
+  `num_random` 个随机 prompt，**每个 prompt 在每个状态上都评估**；结论取各状态
+  中位数（一个死掉的 world 不能替整个 checkpoint 下结论），并额外报告策略自己
+  走 20 步之后的状态阶段。
+- `eval_ufo_tracking.py`：改用 `eval_mode` 启动环境（见 §12.3），片段内结束后
+  先 reset 再进下一个片段（`auto_reset=False` 契约），env 读出的张量统一转设备。
+
+  `eval_mode` 的净效果（同一 checkpoint、同一后端、同一 8 片段 × 100 步，唯一
+  变量是 `eval_mode`；2026-12-24 run 的 `ckpt_008000`、`mjwarp`，各跑 3 次）：
+
+  | `eval_mode` | `mean_joint_pos_normalised`（3 次） | 稳定性 |
+  |---|---|---:|
+  | false（旧探针） | 0.992 / 1.040 / 1.172（均值 1.068） | 差 |
+  | true（新探针） | **0.768 / 0.771 / 0.771**（均值 0.770） | 好 |
+
+  两点结论：
+
+  1. "躺在地上开始"贡献约 **0.30** 的归一化误差（1.068 → 0.770）。
+  2. **旧探针本身是非确定性的**：`lie_down_prob=0.3` 让每次 reset 抽到不同比例的
+     躺倒 world，所以同一命令重复运行结果散开。因此 §6.3 里的 **0.351 是那一次
+     运行的单个抽样，不是可复现基线**——在本 worktree 上重跑旧探针跑同一
+     checkpoint（2026-12-23 的 `ckpt_008000`、mujoco）得到 0.243 / 0.332 / 0.473，
+     0.351 就落在这一带内。`eval_mode` 之外的历史差异都属于这个抽样噪声。
+
+### 12.3 仍然存在的真实问题（未改）
+
+1. **判别器几乎不看 `z`**：在固定状态上换 8 个 `z`，logit 的 std 只有 0.20；
+   固定 `z` 换状态是 2.35。`z` 只贡献约 8% 的 logit 变化。判别器奖励
+   （critic 的目标）因此基本是 `g(s)`，actor 拿不到"往哪个 prompt 走"的信号。
+   这是 `Discriminator` 输入拼接方式与训练分布的固有性质，上游同样如此，不是
+   移植 bug；要改属于算法改动，需要单独 ADR。
+2. **FB 一致性损失的 `discount` 广播与上游不同**：上游
+   `diff = Ms - discount * target_M`，`(b,) * (P,b,b)` 沿最后一维乘（列 j）；
+   本移植 `fb_cpr_aux.py:514-515` 用 `discount.reshape(-1, 1)` 沿第 i 维乘
+   （行 i）。对角线（`i==j`）一致，**非对角项不等价**。属于移植差异，尚未做
+   受控对比。
+3. 回归：`ablate_ufo.py` 的判定门槛（`std > 1e-3`）本身合理，但"单个状态"不再
+   够用；测试见 `tests/scripts/test_ufo_eval_probes.py`。

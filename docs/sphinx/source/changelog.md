@@ -64,6 +64,29 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   参考、PPO anchor 与恢复策略 checkpoint）改为仓库相对路径。原先在没有该
   iCloud 目录的机器上该任务无法构建环境；现在只要对应产物存在即可构建。
 
+### Fixed / 修复
+
+- Fixed the two UFO evaluation probes so their verdicts are reproducible.
+  `scripts/tools/eval_ufo_tracking.py` now runs the environment in `eval_mode`,
+  so a third of the clips no longer start lying on the floor from
+  `lie_down_prob`, and it retires a world that ended inside a clip before the
+  next clip steps it — the `auto_reset=False` contract otherwise rejects
+  `step()` with "environments [N] must be reset before step()". Its env reads
+  are converted to the policy device, which also makes
+  `--backend mjwarp --device cpu` run instead of raising a CUDA/CPU `cat`
+  mismatch. `scripts/tools/ablate_ufo.py` now evaluates several reset and
+  policy-reached states and reports per-state prompt sensitivity instead of
+  reading a single reset state, which is why one checkpoint alternated between
+  `responsive=true` and `responsive=false` across runs.
+  修复两个 UFO 评估探针，使结论可复现。`eval_ufo_tracking.py` 改用 `eval_mode`
+  运行环境，不再让 `lie_down_prob` 造成三分之一的片段从地面开始；片段内结束的
+  world 会在下一个片段 step 之前重置，否则 `auto_reset=False` 契约会以
+  “environments [N] must be reset before step()” 拒绝 `step()`。环境读出的张量
+  统一转到策略设备，`--backend mjwarp --device cpu` 不再因 CUDA/CPU `cat` 冲突
+  报错。`ablate_ufo.py` 改为在多个 reset/策略到达状态上评估并报告逐状态 prompt
+  敏感性，替代只读单个 reset 状态的做法——同一个 checkpoint 因此在多次运行间
+  在 `responsive=true`/`false` 之间跳变。
+
 ### Added / 新增
 
 - Added two CyberDuck Leg (footed variant) tasks built from the official

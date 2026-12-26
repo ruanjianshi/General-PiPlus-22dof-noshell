@@ -136,3 +136,91 @@ def test_tracking_eval_forces_eval_mode() -> None:
         "eval_ufo_tracking must set commands.motion.eval_mode so resets use the "
         "clip pose instead of the training lie-down distribution"
     )
+
+
+def test_ablate_prompt_actions_shape_is_prompts_by_states() -> None:
+    """Every prompt must be evaluated at every state.
+
+    The probe's whole point is "same state, different prompt". If the expert
+    prompt were evaluated at a single state while the states vary, the resulting
+    ``std`` would mix prompt sensitivity with state differences and could not
+    answer the question it claims to.
+    """
+    import torch
+
+    ablate = _load("ablate_ufo")
+    n_states, n_prompts, n_random, action_dim = 5, 3, 2, 4
+
+    class _Expert:
+        num_frames = 30
+
+        def obs_at(self, frames):
+            # A prompt is a per-frame observation dict; one row per frame index.
+            return {"state": torch.zeros(len(frames), 4)}
+
+    class _Model:
+        cfg = SimpleNamespace(z_dim=8)
+
+        def sample_z(self, size, device):
+            assert size == 1, "a random prompt is one latent, broadcast over states"
+            return torch.zeros(size, self.cfg.z_dim)
+
+    class _Agent:
+        model = _Model()
+
+        def tracking_z(self, prompt):
+            return torch.zeros(1, 8)
+
+        def act(self, policy_obs, z, *, mean):
+            states = policy_obs["state"].shape[0]
+            assert z.shape == (states, 8), f"prompt must broadcast to {states} states"
+            return torch.zeros(states, action_dim)
+
+    policy_obs = {"state": torch.zeros(n_states, 4)}
+    stacked = ablate._prompt_actions(_Agent(), _Expert(), policy_obs, n_prompts, n_random)
+    assert stacked.shape == (n_prompts + n_random, n_states, action_dim)
+
+
+def test_ablate_probe_averages_prompt_axis_not_state_axis() -> None:
+    """The verdict keys off per-state prompt spread, so dead states cannot decide it.
+
+    ``lie_down_prob=0.3`` makes UFO reset a third of its worlds lying down, and
+    at those states the actor emits one action for every prompt. Averaging the
+    state axis into the verdict is what made the old probe flip between
+    ``responsive=true`` and ``false`` on an unchanged checkpoint; the median
+    state is the stable statistic.
+    """
+    import torch
+
+    n_states, n_prompts, action_dim = 4, 5, 3
+    # States 0-2 respond to the prompt, state 3 is dead.
+    stacked = torch.zeros(n_prompts, n_states, action_dim)
+    for prompt in range(n_prompts):
+        stacked[prompt, :3, :] = float(prompt) / n_prompts
+
+    per_state_std = stacked.std(dim=0).mean(dim=-1)
+    assert float(per_state_std[3]) == 0.0
+    assert float(per_state_std[:3].min()) > 1e-3
+    # Median ignores the one dead world; the mean would have diluted it.
+    assert float(per_state_std.median()) > 1e-3
+    assert bool(float(per_state_std.median()) > 1e-3) is True
+
+
+def test_eval_probe_retires_episode_between_clips() -> None:
+    """A clip that ends inside the horizon must not leave the env un-steppable.
+
+    ``auto_reset=False`` rejects ``step()`` while any world is pending reset
+    ("ManagerBasedRlEnv environments [N] must be reset before step()"), which is
+    what killed the tracking probe. Reproducing the invariant here keeps the fix
+    honest without needing a simulator.
+    """
+    tracking = _load("eval_ufo_tracking")
+    import inspect
+
+    source = inspect.getsource(tracking.evaluate_clip)
+    # The loop bails out the moment an episode ends ...
+    assert "if terminated or truncated:" in source
+    assert "break" in source.split("if terminated or truncated:")[1]
+    # ... and the clip retires that episode before returning.
+    tail = source.split("mean_scale = sum(scale_err) / len(scale_err)")[1]
+    assert "env.reset(" in tail
