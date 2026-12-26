@@ -623,19 +623,25 @@ class SuperMimicCommand(CommandTerm):
 
         Simplified BlinkMimic2 margin: the per-clip EMA failure rate closest
         to 1 (failure danger boundary) is examined first. A deterministic
-        device-side ``topk`` (ties broken by clip id) hands the ``num_rows``
-        exam rows distinct clips — at most one exam instance per clip — and
-        writes them into the last ``num_rows`` entries of the persistent
-        table; the captured reset segment gathers clip first frames from it
-        on every replay. Returns the selected clips' mean failure EMA (a
-        device scalar for the caller to log).
+        device-side stable sort orders the clips by that margin — equal
+        margins keep ascending clip-id order, which is the state of the whole
+        table until the statistics diverge — and hands the ``num_rows`` exam
+        rows the leading clips: one exam instance per clip while
+        ``num_rows <= num_clips``, then the priority list repeats so exam
+        worlds outnumbering the library still all run (the round-robin path
+        behaves the same). This matters at the shipped scale — 4096 envs at
+        ``exam_frac=0.5`` ask for 2048 exam rows over a 120-clip library. The
+        clips are written into the last ``num_rows`` entries of the
+        persistent table; the captured reset segment gathers clip first
+        frames from it on every replay. Returns the selected clips' mean
+        failure EMA (a device scalar for the caller to log).
         """
-        if num_rows > self._num_clips:
-            raise ValueError(
-                f"SuperMimic exam row count {num_rows} exceeds the clip count {self._num_clips}"
-            )
         margin = (self._clip_fail_ema - 1.0).abs()
-        clips = torch.topk(margin, k=num_rows, largest=False, sorted=True).indices
+        order = torch.argsort(margin, stable=True)
+        if num_rows > self._num_clips:
+            repeats = -(-num_rows // self._num_clips)
+            order = order.repeat(repeats)
+        clips = order[:num_rows]
         self._exam_clip_table[self.num_envs - num_rows :].copy_(clips)
         return self._clip_fail_ema[clips].mean()
 

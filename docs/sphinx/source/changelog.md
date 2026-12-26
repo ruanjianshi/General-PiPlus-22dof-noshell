@@ -97,6 +97,26 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   站姿/跌倒检测接触传感器。尚未注册任务；建议的 61/64 观测与 14 维位置动作
   契约见 `docs/cyberduck/cyberduck_tasks_zh.md` §13。
 
+### Fixed / 修复
+
+- Fixed SuperMimic margin exams (`algo.exam_margin=true`) rejecting any run whose
+  exam row count exceeds the motion-library clip count. `exam_frac * num_envs`
+  was compared against the clip count and the run raised
+  `SuperMimic exam row count ... exceeds the clip count` at the first
+  activation; the shipped recipe (`exam_frac=0.5`, 4096 envs) asks for 2048 exam
+  rows over 120 clips, so the documented remedy for the weak-clip plateau could
+  not start. The margin selection now repeats its failure-rate priority order
+  when exam rows outnumber clips, matching what the round-robin exam path already
+  did, and keeps one clip per row otherwise. Covered by
+  `tests/tasks/test_supermimic_exams.py`.
+  修复 SuperMimic margin 考场（`algo.exam_margin=true`）在考场行数超过动作库片段数
+  时直接报错的问题：原实现把 `exam_frac * num_envs` 与片段数比较，首次激活即抛出
+  `SuperMimic exam row count ... exceeds the clip count`。文档推荐配方
+  （`exam_frac=0.5`、4096 env）需要 2048 个考场行，而动作库只有 120 段，导致针对
+  弱片段的推荐方案根本无法启动。现在 margin 选择在考场行多于片段时按失败率优先级
+  循环取值（与非 margin 轮转路径一致），行数不超过片段数时仍保持每片段至多一个考场。
+  回归测试见 `tests/tasks/test_supermimic_exams.py`。
+
 ## 1.6.6 (2026-12-03)
 
 ### Added / 新增

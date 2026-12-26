@@ -206,3 +206,31 @@ done
 3. 本机 mjwarp 在 4096 env 下 `nconmax/njmax` 已调到 48/200（`mjwarp.yaml`
    已改），**不要改回 96/400，会 OOM**。
 4. 训练前必须 `./scripts/tools/usb_detached_run.sh prepare`，确保镜像与 U 盘代码一致。
+5. **考场行数与片段数**：`exam_frac × num_envs` 可以大于动作库的片段数
+   （当前 120 段）。4096 env × `exam_frac=0.5` 即 2048 个考场行，远多于
+   120 个片段，这是正常配置；margin 模式会按失败率优先级循环选取片段，
+   而不是报错。该情况此前会直接抛
+   `SuperMimic exam row count ... exceeds the clip count`（见第 9 节）。
+
+## 9. 已修复：margin 考场行数超过片段数时崩溃（2026-12-25）
+
+**症状**：按本文档第 6 节「方案 1：完整上游配方」执行
+
+```bash
+algo.exam_frac=0.5 algo.exam_margin=true algo.fail_penalty=3.0 ...
+```
+
+在 4096 env 上训练无法启动，第一个 iteration 就抛
+`ValueError: SuperMimic exam row count 2048 exceeds the clip count 120`。
+也就是说，本文档推荐的两项核心机制组合起来根本跑不起来。
+
+**根因**：`manager_terms.py` 的 `_write_exam_clip_table` 用
+`torch.topk(margin, k=num_rows, ...)` 一次性选出考场片段，并显式拒绝
+`num_rows > num_clips`。这个约束只在旧的小动作库（片段数 ≥ 考场行数）
+下才成立；动作库扩到 120 段而 `exam_frac=0.5` × 4096 env 之后必然越界。
+非 margin 的轮转路径（`_exam_start_frames` 的 cursor 分支）本来就能处理
+考场行数多于片段数，所以只有 margin 模式受影响。
+
+**修复**：改为按 margin 优先级稳定排序后循环取前 `num_rows` 个——
+考场行数 ≤ 片段数时与旧行为逐位一致（每片段至多一个考场），超出时
+优先级列表回绕重复。回归测试见 `tests/tasks/test_supermimic_exams.py`。
