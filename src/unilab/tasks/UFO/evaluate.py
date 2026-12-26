@@ -123,10 +123,6 @@ def evaluate_tracking(
         if bool(done.all()):
             obs = next_obs
             break
-        if bool(done.any()):
-            next_obs = {
-                key: torch.where(done[:, None], next_obs[key], next_obs[key]) for key in next_obs
-            }
         obs = next_obs
     return {
         "clip": name,

@@ -210,18 +210,33 @@ class UFOLearner:
     def _update_rollout_context(self) -> None:
         cfg = self.train_cfg
         n = self.env.num_envs
-        step = self.env_steps
-        if self.z_context is None or step % cfg.update_z_every_step == 0:
+        # Match HumanoidVerse/BFM ``step_count % update_z_every_step`` semantics:
+        # the counter is the per-environment episode control-step count, not the
+        # global env-step total (which jumps by ``num_envs`` and breaks modulo
+        # schedules whenever num_envs > update_z_every_step).
+        step_count = self.command.ep_step.to(device=self.device, dtype=torch.long)
+        if step_count.shape != (n,):
+            raise RuntimeError(
+                f"UFO command ep_step must have shape ({n},), got {tuple(step_count.shape)}"
+            )
+        if self.z_context is None:
             if cfg.use_mix_rollout and not self.agent.z_buffer.empty():
                 z = self.agent.z_buffer.sample(n, device=self.device)
             else:
                 z = self.agent.model.sample_z(n, self.device)
         else:
-            z = self.z_context
+            z = self.z_context.to(self.device, dtype=torch.float32)
+            mask_reset_z = step_count % cfg.update_z_every_step == 0
+            if bool(mask_reset_z.any()):
+                if cfg.use_mix_rollout and not self.agent.z_buffer.empty():
+                    new_z = self.agent.z_buffer.sample(n, device=self.device)
+                else:
+                    new_z = self.agent.model.sample_z(n, self.device)
+                z = torch.where(mask_reset_z[:, None], new_z, z)
         if cfg.rollout_expert_trajectories and cfg.rollout_expert_trajectories_percentage > 0:
             length = cfg.rollout_expert_trajectories_length
-            mod_step = step % length
-            if self.env_idx_with_expert_rollout is None or mod_step == 0:
+            idxs = step_count % length
+            if self.env_idx_with_expert_rollout is None or bool((idxs == 0).any()):
                 n_elem = int(cfg.rollout_expert_trajectories_percentage * n)
                 n_elem = max(0, min(n_elem, n))
                 if n_elem == 0:
@@ -234,9 +249,7 @@ class UFOLearner:
                     self.tracking_z = self._sample_expert_tracking_z(n_elem)
             if self.env_idx_with_expert_rollout is not None and self.tracking_z is not None:
                 idx = self.env_idx_with_expert_rollout
-                mod_time = torch.full(
-                    (idx.numel(),), mod_step, dtype=torch.long, device=self.device
-                )
+                mod_time = idxs[idx].to(dtype=torch.long)
                 z[idx] = self.tracking_z[torch.arange(idx.numel(), device=self.device), mod_time]
         self.z_context = z.to(self.device, dtype=torch.float32)
 

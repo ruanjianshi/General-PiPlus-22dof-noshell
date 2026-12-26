@@ -6,7 +6,7 @@ import copy
 import csv
 import math
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import torch
 
@@ -37,6 +37,7 @@ class MotionLib:
         kin: PiPlusKinematics,
         device: str | torch.device,
         src_fps: float = 30.0,
+        source_fps_by_name: Mapping[str, float] | None = None,
     ):
         if not files:
             raise ValueError("MotionLib requires at least one motion file")
@@ -67,9 +68,21 @@ class MotionLib:
             position, quat_xyzw, joints = raw[:, :3], raw[:, 3:7], raw[:, 7:]
             quaternion = torch.cat((quat_xyzw[:, 3:4], quat_xyzw[:, :3]), -1)
             source_frames = raw.shape[0]
-            duration = (source_frames - 1) / src_fps
+            file_src_fps = float(src_fps)
+            if source_fps_by_name is not None:
+                stem = os.path.splitext(os.path.basename(file))[0]
+                basename = os.path.basename(file)
+                if stem in source_fps_by_name:
+                    file_src_fps = float(source_fps_by_name[stem])
+                elif basename in source_fps_by_name:
+                    file_src_fps = float(source_fps_by_name[basename])
+            if not math.isfinite(file_src_fps) or file_src_fps <= 0.0:
+                raise ValueError(f"{file}: invalid source fps {file_src_fps!r}")
+            duration = (source_frames - 1) / file_src_fps
             num_frames = math.floor(duration / CONTROL_DT) + 1
-            sample = torch.arange(num_frames, dtype=torch.float32) * CONTROL_DT * src_fps
+            sample = (
+                torch.arange(num_frames, dtype=torch.float32) * CONTROL_DT * file_src_fps
+            )
             lower = torch.clamp(sample.floor().long(), max=source_frames - 2)
             alpha = (sample - lower.float()).clamp(0, 1)
             position = position[lower] * (1 - alpha[:, None]) + position[lower + 1] * alpha[:, None]
@@ -89,6 +102,11 @@ class MotionLib:
         self.clip_id = torch.cat(
             [torch.full((length,), index, dtype=torch.long) for index, length in enumerate(lengths)]
         ).to(self.device)
+        # Reset sampling is uniform over clips unless a caller supplies explicit
+        # per-clip weights. Clip-uniform is deliberate: a 273 s recording and a
+        # 2 s loop cost the same, so a large library cannot silently drown the
+        # high-amplitude material in sheer wall-clock minutes.
+        self.clip_weight = torch.ones(len(lengths), dtype=torch.float32, device=self.device)
 
         root_p, root_R, root_v, root_w, joint_q, joint_qd = [], [], [], [], [], []
         for position, quaternion, joints in zip(positions, quaternions, joint_positions):

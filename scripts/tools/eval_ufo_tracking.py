@@ -40,6 +40,15 @@ def _clip_frame_indices(motion, clip_id: int, num: int) -> torch.Tensor:
     return frames
 
 
+def _reference_head_ids(command) -> tuple[int, ...]:
+    """Body indices to use for the head-posture check (empty if unknown)."""
+    names = tuple(command.body_names)
+    for candidate in ("head_pitch_link", "head_yaw_link"):
+        if candidate in names:
+            return (names.index(candidate),)
+    return ()
+
+
 def evaluate_clip(
     env, agent, expert, motion, clip_id: int, steps: int, device, *, zero_policy: bool = False
 ) -> dict:
@@ -92,6 +101,24 @@ def evaluate_clip(
     fell = False
     completed = 0
 
+    # Posture quality. Tracking error alone cannot tell a good rollout from one
+    # that reaches the reference by walking on its toes, craning its neck or
+    # face-planting, so these are measured separately.
+    ref_head_ids = _reference_head_ids(command)
+    posture = {
+        # Foot pitch: a sole flat on the ground has the foot link's local +z
+        # aligned with world +z. Sustained departure means toe/heel standing.
+        "foot_pitch": [],
+        # Head pitch relative to upright: the "wry neck" failure.
+        "head_pitch": [],
+        # Root height and tilt: "falls after two steps" shows up here first.
+        "root_height": [],
+        "root_tilt": [],
+        # How many steps the run stayed up at all.
+        "upright_steps": 0,
+    }
+    torso_heights = []
+
     for _ in range(horizon):
         # The reference frame the environment itself is tracking this step.
         frame = command.f.clone()
@@ -138,6 +165,26 @@ def evaluate_clip(
         # sits from zero, not how well the policy tracks.
         scale_err.append(float(((default_pose - ref_q_device) ** 2).mean()))
 
+        # ---- posture quality, from full-body forward kinematics ----
+        p_s, R_s, v_s, w_s, q_s, qd_s = command.state()
+        body_p, body_R, _, _ = command.kin.forward(
+            p_s, R_s, v_s, w_s, q_s, qd_s, all_bodies=True
+        )
+        foot_ids = list(command.foot_ids)
+        # A foot flat on the ground has its local +z aligned with world +z; the
+        # angle away from that is the toe/heel-standing angle.
+        foot_up = body_R[0, foot_ids, 2, 2]
+        posture["foot_pitch"].append(float(foot_up.mean()))
+        root_tilt = float(R_s[0, 2, 2])
+        posture["root_tilt"].append(root_tilt)
+        posture["root_height"].append(float(p_s[0, 2]))
+        if ref_head_ids:
+            head_up = body_R[0, list(ref_head_ids), 2, 2]
+            posture["head_pitch"].append(float(head_up.mean()))
+        if float(p_s[0, 2]) > 0.20 and root_tilt > 0.5:
+            posture["upright_steps"] += 1
+        torso_heights.append(float(body_p[0, :, 2].min()))
+
         if terminated or truncated:
             # The task terminates on a fall and truncates at the clip end, and
             # ``auto_reset`` is off, so a finished world must not be stepped
@@ -147,6 +194,15 @@ def evaluate_clip(
 
     mean_joint = sum(joint_err) / len(joint_err)
     mean_scale = sum(scale_err) / len(scale_err)
+
+    def _mean(values: list[float]) -> float:
+        return sum(values) / len(values) if values else float("nan")
+
+    # Frequency of "wrong posture" frames. A short reference clip may legitimately
+    # crouch or lie down, so these are rates rather than absolute verdicts, and
+    # the aggregate report compares them against the same clip's reference.
+    foot_pitch = _mean(posture["foot_pitch"])
+    head_pitch = _mean(posture["head_pitch"])
     return {
         "clip": motion.names[clip_id],
         "frames": int(horizon),
@@ -159,6 +215,63 @@ def evaluate_clip(
         "joint_pos_normalised": mean_joint / mean_scale if mean_scale > 0 else float("nan"),
         "joint_vel_mse": sum(vel_err) / len(vel_err),
         "gravity_mse": sum(gravity_err) / len(gravity_err),
+        # ---- posture quality ----
+        # Mean local +z alignment of the two feet with world +z. 1.0 = soles
+        # flat; values well below 1 mean standing on toes or heels.
+        "foot_flat": foot_pitch,
+        # Same for the head link: low values are a craned or drooping neck.
+        "head_upright": head_pitch,
+        "mean_root_height": _mean(posture["root_height"]),
+        "mean_root_tilt": _mean(posture["root_tilt"]),
+        # Fraction of steps that were both at standing height and roughly upright.
+        "upright_fraction": posture["upright_steps"] / max(1, completed),
+        "min_body_height": min(torso_heights) if torso_heights else float("nan"),
+    }
+
+
+# Thresholds for the "is this a usable model" gate. They are deliberately
+# loose -- the point is to reject the failure modes that have actually shipped
+# (tiptoeing, wry neck, falling after a few steps, never getting up), not to
+# demand a perfect tracker.
+FALL_FRACTION_MAX = 0.25
+UPRIGHT_FRACTION_MIN = 0.60
+FOOT_FLAT_MIN = 0.75
+HEAD_UPRIGHT_MIN = 0.50
+
+
+def _quality_gate(results: list[dict]) -> dict:
+    """Turn per-clip measurements into named pass/fail reasons."""
+    if not results:
+        return {"passed": False, "reasons": ["no clips evaluated"]}
+    n = len(results)
+    fell = sum(1 for r in results if r["fell"]) / n
+    upright = sum(r["upright_fraction"] for r in results) / n
+    foot_flat = sum(r["foot_flat"] for r in results) / n
+    head_upright = sum(r["head_upright"] for r in results) / n
+
+    reasons: list[str] = []
+    if fell > FALL_FRACTION_MAX:
+        reasons.append(f"falls on {fell * 100:.0f}% of clips (max {FALL_FRACTION_MAX * 100:.0f}%)")
+    if upright < UPRIGHT_FRACTION_MIN:
+        reasons.append(
+            f"upright on only {upright * 100:.0f}% of steps "
+            f"(min {UPRIGHT_FRACTION_MIN * 100:.0f}%)"
+        )
+    if foot_flat < FOOT_FLAT_MIN:
+        reasons.append(
+            f"soles not flat ({foot_flat:.2f}, min {FOOT_FLAT_MIN}) -- toe/heel standing"
+        )
+    if head_upright < HEAD_UPRIGHT_MIN:
+        reasons.append(
+            f"head not upright ({head_upright:.2f}, min {HEAD_UPRIGHT_MIN}) -- wry neck"
+        )
+    return {
+        "passed": not reasons,
+        "fell_fraction": fell,
+        "upright_fraction": upright,
+        "foot_flat": foot_flat,
+        "head_upright": head_upright,
+        "reasons": reasons,
     }
 
 
@@ -179,6 +292,11 @@ def main(argv: list[str] | None = None) -> None:
         "--with-zero-baseline",
         action="store_true",
         help="also evaluate a zero-action policy, so the checkpoint's score has a floor",
+    )
+    parser.add_argument(
+        "--require-quality-gate",
+        action="store_true",
+        help="exit with status 2 when the posture gate fails (for training loops)",
     )
     args = parser.parse_args(argv)
 
@@ -253,6 +371,10 @@ def main(argv: list[str] | None = None) -> None:
             / len(results),
             "mean_joint_vel_mse": sum(r["joint_vel_mse"] for r in results) / len(results),
             "mean_gravity_mse": sum(r["gravity_mse"] for r in results) / len(results),
+            "mean_foot_flat": sum(r["foot_flat"] for r in results) / len(results),
+            "mean_head_upright": sum(r["head_upright"] for r in results) / len(results),
+            "mean_upright_fraction": sum(r["upright_fraction"] for r in results) / len(results),
+            "quality_gate": _quality_gate(results),
             "per_clip": results,
         }
         if args.with_zero_baseline:
@@ -272,6 +394,10 @@ def main(argv: list[str] | None = None) -> None:
         print(text)
         if args.output:
             Path(args.output).write_text(text, encoding="utf-8")
+        gate = summary["quality_gate"]
+        if args.require_quality_gate and not gate["passed"]:
+            print("\nQUALITY GATE FAILED: " + "; ".join(gate["reasons"]), flush=True)
+            raise SystemExit(2)
     finally:
         env.close()
         env.backend.close()

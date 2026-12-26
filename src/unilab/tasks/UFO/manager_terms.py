@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import torch
@@ -42,6 +42,8 @@ from unilab.tasks.supermimic.contracts.geometry import (
     quat_to_mat,
 )
 
+from .motion_metadata import motion_clip_weight_map as _motion_clip_weight_map
+from .motion_metadata import motion_source_fps_map as _motion_source_fps_map
 from .obs import (
     HISTORY_ACTOR_DIM,
     HISTORY_LENGTH,
@@ -99,6 +101,10 @@ class UFOCommandCfg(CommandTermCfg):
     mjcf_path: str
     eval_mode: bool = False
     src_fps: float = 30.0
+    # Optional per-source-group reset-sampling multipliers. Empty means uniform
+    # over clips, which is the historical behaviour. See
+    # ``motion_metadata.motion_source_group`` for the group names.
+    clip_weight_by_group: dict[str, float] = field(default_factory=dict)
     reset_noise_scale: float = 0.0
     lie_down_init: bool = True
     lie_down_prob: float = 0.3
@@ -133,7 +139,30 @@ class UFOCommand(CommandTerm):
             raise ValueError("UFO requires the pi_plus natural joint order")
         device = self._device
         self.kin = PiPlusKinematics(cfg.mjcf_path, device)
-        self.motion = MotionLib(cfg.motion_files, self.kin, device, src_fps=cfg.src_fps)
+        self.motion = MotionLib(
+            cfg.motion_files,
+            self.kin,
+            device,
+            src_fps=cfg.src_fps,
+            source_fps_by_name=_motion_source_fps_map(cfg.motion_files),
+        )
+        if cfg.clip_weight_by_group:
+            weights = _motion_clip_weight_map(cfg.motion_files, cfg.clip_weight_by_group)
+            applied = torch.tensor(
+                [
+                    float(weights.get(name, 1.0))
+                    for name in self.motion.names
+                ],
+                dtype=torch.float32,
+                device=device,
+            )
+            if applied.numel() != self.motion.clip_weight.numel():
+                raise ValueError("clip weights must cover every clip in the library")
+            if not torch.all(torch.isfinite(applied) & (applied >= 0.0)):
+                raise ValueError("clip weights must be finite and non-negative")
+            if float(applied.sum()) <= 0.0:
+                raise ValueError("clip weights cannot all be zero")
+            self.motion.clip_weight.copy_(applied)
         self.body_names = tuple(self.kin.body_names)
         if ROOT_BODY not in self.body_names:
             raise ValueError(f"UFO pi_plus skeleton is missing root body {ROOT_BODY!r}")
@@ -158,6 +187,11 @@ class UFOCommand(CommandTerm):
         self.max_episode_steps = 10**9 if self.eval_mode else int(cfg.max_episode_steps)
         self._env_origins = env.scene.env_origins(device)
         self.f = torch.zeros(self.num_envs, dtype=torch.int64, device=device)
+        # Per-world inclusive end frame for the current reset window. During
+        # training this bounds a long reference clip to one max_episode_steps
+        # window; during evaluation (or explicit request_frames resets) it is
+        # the full clip end.
+        self._window_end = torch.zeros(self.num_envs, dtype=torch.int64, device=device)
         self.a_prev = torch.zeros((self.num_envs, NUM_JOINTS), dtype=torch.float32, device=device)
         self.pending_action_norm = torch.zeros_like(self.a_prev)
         self.ep_step = torch.zeros(self.num_envs, dtype=torch.int64, device=device)
@@ -202,6 +236,15 @@ class UFOCommand(CommandTerm):
             raise ValueError("src_fps must be finite and positive")
         if cfg.reset_noise_scale < 0.0:
             raise ValueError("reset_noise_scale must be non-negative")
+        for group, weight in cfg.clip_weight_by_group.items():
+            if not math.isfinite(float(weight)) or float(weight) < 0.0:
+                raise ValueError(
+                    f"clip_weight_by_group[{group!r}] must be finite and non-negative, got {weight}"
+                )
+        if cfg.clip_weight_by_group and not any(
+            float(v) > 0.0 for v in cfg.clip_weight_by_group.values()
+        ):
+            raise ValueError("clip_weight_by_group cannot all be zero")
 
     # ------------------------------------------------------------ state reads
     @property
@@ -341,14 +384,32 @@ class UFOCommand(CommandTerm):
         }
 
     # ----------------------------------------------------------- reset/update
-    def _sample_frames(self, count: int) -> torch.Tensor:
-        """Sample uniform frames from the motion library (uniform over clips)."""
-        clips = torch.randint(0, len(self.motion.names), (count,), device=self._device)
+    def _sample_frames(self, count: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """Sample reset frames and the inclusive window end for each world.
+
+        Training clips can be longer than the episode budget (PiPlus has many
+        33-60s reference clips while ``max_episode_steps`` is 500 = 10s). For
+        those clips sample a contiguous ``max_episode_steps`` window instead of
+        starting at an arbitrary frame and freezing at the clip end early.
+        Short clips start at frame 0 and keep the full clip as their window.
+        Evaluation mode keeps the previous uniform full-clip frame sampling.
+        """
+        clips = torch.multinomial(self.motion.clip_weight, count, replacement=True)
         starts = self.motion.clip_start[clips]
         lengths = self.motion.clip_len[clips]
-        offsets = (torch.rand(count, device=self._device) * lengths.float()).long()
-        offsets = torch.minimum(offsets, lengths - 1)
-        return starts + offsets
+        clip_ends = starts + lengths - 1
+        if self.eval_mode:
+            offsets = (torch.rand(count, device=self._device) * lengths.float()).long()
+            offsets = torch.minimum(offsets, lengths - 1)
+            return starts + offsets, clip_ends
+
+        window = max(1, int(self.max_episode_steps))
+        max_offsets = (lengths - window).clamp(min=0)
+        offsets = (torch.rand(count, device=self._device) * (max_offsets + 1).float()).long()
+        offsets = torch.minimum(offsets, max_offsets)
+        frames = starts + offsets
+        window_ends = torch.minimum(clip_ends, frames + window - 1)
+        return frames, window_ends
 
     def request_frames(self, frames: torch.Tensor, env_ids: torch.Tensor | None = None) -> None:
         """Pin the frames used by the next full or selected reset."""
@@ -410,9 +471,13 @@ class UFOCommand(CommandTerm):
             self._requested_frames = None
             self._requested_env_ids = None
             sampled_frames = requested
+            sampled_window_end = self.motion.clip_end[
+                self.motion.clip_id[sampled_frames.clamp(max=self.motion.num_frames - 1)]
+            ]
         else:
-            sampled_frames = self._sample_frames(count)
+            sampled_frames, sampled_window_end = self._sample_frames(count)
         full_frames = torch.where(reset_mask, sampled_frames, self.f)
+        full_window_end = torch.where(reset_mask, sampled_window_end, self._window_end)
         p, rotation, v, w, q, qd = (value.clone() for value in self.motion.ref_state(full_frames))
         if self.cfg.lie_down_init and not self.eval_mode and self.cfg.lie_down_prob > 0.0:
             lie_mask = (self._rng.random((count,)) < self.cfg.lie_down_prob) & reset_mask
@@ -444,6 +509,7 @@ class UFOCommand(CommandTerm):
         q = torch.clamp(q, self._q_lo, self._q_hi)
 
         self.f.copy_(full_frames)
+        self._window_end.copy_(full_window_end)
         self.a_prev.copy_(
             torch.where(reset_mask[:, None], torch.zeros_like(self.a_prev), self.a_prev)
         )
@@ -497,11 +563,8 @@ class UFOCommand(CommandTerm):
         self.ep_step.add_(1)
 
     def _clip_end_of_current_frame(self) -> torch.Tensor:
-        """Last frame index of the clip each world's cursor currently sits in."""
-        # ``clamp`` (not ``clamp_``) so probing an out-of-range row cannot mutate
-        # the cursor; the caller's own clamp_max_ is the only write.
-        index = self.f.clamp(max=self.motion.num_frames - 1)
-        return self.motion.clip_end[self.motion.clip_id[index]]
+        """Last frame index of each world's current reset window."""
+        return self._window_end
 
     def refresh_reset(self, reset_mask: torch.Tensor) -> None:
         del reset_mask

@@ -141,7 +141,8 @@ env:
       # 契约；采样器按 bin 自适应选 (clip, frame)，单个 episode 只在一条片段内
       # 推进到 clip_end。
       motion_files:
-        # 313 clips: AMP + GMR LAFAN1 + BeyondMimic + extra retargets + style library.
+        # 447 clips: AMP + GMR LAFAN1 + BeyondMimic + extra retargets + style library
+        # + supermimic (82 full-length/mirror) + blinkmimic71 (52 kicks/punches).
         - src/unilab/assets/motions/pi_plus/csv/bm_dance1_subject2.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_fall_and_recover.csv
         - src/unilab/assets/motions/pi_plus/csv/bm_getup_prone.csv
@@ -455,6 +456,140 @@ env:
         - src/unilab/assets/motions/pi_plus/csv/sl_tired_walk_right-walk-tired.csv
         - src/unilab/assets/motions/pi_plus/csv/sl_tired_walk_turn-left-walk-tired.csv
         - src/unilab/assets/motions/pi_plus/csv/sl_tired_walk_turn-right-walk-tired.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_Goose_step_20260817_PiPlus_S_12L8A0G2H0W.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject3_clip10_long_kick_v1.0_target_limits_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject3_clip10_long_kick_v1.0_target_limits_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject3_clip11_long_kick_v1.1_target_limits_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject3_clip11_long_kick_v1.1_target_limits_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip10_long_kick_v1.1_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip10_long_kick_v1.1_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip13_long_kick_v1.1_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip13_long_kick_v1.1_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip14_short_kick_v1.0_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip14_short_kick_v1.0_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip15_long_kick_v1.1_target_limits_L.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_adjust_fight1_subject5_clip15_long_kick_v1.1_target_limits_R.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_dance1_subject2_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_dance1_subject3_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_dance2_subject2_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_dance2_subject3_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_dance2_subject5_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_fallAndGetUp1_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_fight1_subject2_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_fightAndSports1_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_fightAndSports1_subject4_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_jumps1_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_jumps1_subject5_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_pels_air_punch_001__A494.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject2_clip1_kick_v1.2.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject2_clip22_flying_kick_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject2_clip2_kick_punch_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject2_clip3_punch_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject2_clip7_flying_kick_v1.2.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject3_clip15_flying_kick_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject3_clip17_punch_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject3_clip23_punch_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject3_clip6_fighting_stance_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject3_clip7_kick_v1.1.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject5_clip16_punch_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_refined_fight1_subject5_clip22_flying_kick_v1.0.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_run1_subject5_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_stand_10s_0w.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_victory_dance_brick_brick_slide_slide_R_003__A309_M.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_victory_dance_chicken_dance_180_R_002__A306.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_victory_dance_dames_tu_cosita_R_001__A306_M.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_victory_dance_gangam_style_rodeo_R_001__A306.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk1_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk1_subject2_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk1_subject5_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk2_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk2_subject3_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk3_subject2_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk3_subject4_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk3_subject5_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/bm_walk4_subject1_20260806_PiPlus_S_12L8A0G2H0W_LSE_ZedMini_260804.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance1_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance2_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__dance2_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp2_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fallAndGetUp3_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fight1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fight1_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fight1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fightAndSports1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__fightAndSports1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__jumps1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__jumps1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__jumps1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__run1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__run1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__run2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__run2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__sprint1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__sprint1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__stand.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk3_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk3_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk3_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk3_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk3_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_mirror__walk4_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance1_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance2_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__dance2_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp2_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fallAndGetUp3_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fight1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fight1_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fight1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fightAndSports1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__fightAndSports1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__jumps1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__jumps1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__jumps1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__run1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__run1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__run2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__run2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__sprint1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__sprint1_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__stand.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk1_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk1_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk1_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk2_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk2_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk2_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk3_subject1.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk3_subject2.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk3_subject3.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk3_subject4.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk3_subject5.csv
+        - src/unilab/assets/motions/pi_plus/csv/sm_original__walk4_subject1.csv
   events:
     startup_context:
       _target_: unilab.managers.EventTermCfg

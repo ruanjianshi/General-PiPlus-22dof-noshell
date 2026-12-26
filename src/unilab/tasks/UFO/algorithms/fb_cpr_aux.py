@@ -360,14 +360,23 @@ class FBcprAuxAgent:
         next_obs: Mapping[str, torch.Tensor],
         reward: torch.Tensor,
         weight: torch.Tensor | None = None,
+        softmax_scale: float = 10.0,
     ) -> torch.Tensor:
-        """Reward prompt: ``z = project(sum_i w_i r_i B(s'_i))``."""
+        """Reward prompt: ``z = project(sum_i w_i B(s'_i))``.
+
+        With ``weight=None`` use the BFM-Zero/HT_BFM reward prompt weighting
+        ``w = softmax(softmax_scale * reward)`` (upstream ``reward_wr_inference``
+        uses scale 10). Passing an explicit ``weight`` preserves the older
+        linear preference path ``w_i = r_i * weight_i`` for callers that need it.
+        """
         obs = _move_obs(next_obs, self.device)
         r = reward.to(self.device, dtype=torch.float32).reshape(-1, 1)
-        if weight is not None:
-            r = r * weight.to(self.device, dtype=torch.float32).reshape(-1, 1)
+        if weight is None:
+            w = torch.softmax(float(softmax_scale) * r, dim=0)
+        else:
+            w = r * weight.to(self.device, dtype=torch.float32).reshape(-1, 1)
         b = self.encode_obs(obs)
-        return self.model.project_z((b * r).sum(dim=0, keepdim=True))
+        return self.model.project_z((b * w).sum(dim=0, keepdim=True))
 
     # ---------------------------------------------------------------- updates
     @torch.no_grad()
