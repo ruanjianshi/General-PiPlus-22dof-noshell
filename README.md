@@ -9,7 +9,8 @@ used in this project:
 
 - **CyberDuck** duck-biped family: `cyberduck-wheel` locomotion / skill tasks
   (stand, drive, side-step, stand-up, forward roll) with PPO training and ONNX
-  deployment packages, plus the asset-only `cyberduck-leg` footed variant;
+  deployment packages, plus the footed `cyberduck-leg` variant with its stand and
+  walk tasks;
 - **HighTorque Mini Pi Plus (pi_plus)** 22-DOF humanoid asset and 117-clip
   reference-motion library;
 - **SuperMimic** (`PiPlusSuperMimic`) world-model-guided imitation training,
@@ -63,9 +64,10 @@ Registered tasks, by variant:
 - `CyberDuckLegStandFlat` — hold the crouched footed stance
 - `CyberDuckLegWalkFlat` — velocity-command walking
 
-Its contract differs from the wheeled one (61/64 observations, 14 position
-actions including the ankles), so checkpoints are not interchangeable between
-variants; see §13.4 of the doc below.
+Its contract differs from the wheeled one (14 position actions including the
+ankles, 61 policy observations; the critic is 64 for the stand task and 76 for
+the walk task, which keeps upstream mjlab's four privileged foot terms), so
+checkpoints are not interchangeable between variants; see §13.4 of the doc below.
 
 Training uses PPO through the standard UniLab CLI (for example
 `uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco`). The

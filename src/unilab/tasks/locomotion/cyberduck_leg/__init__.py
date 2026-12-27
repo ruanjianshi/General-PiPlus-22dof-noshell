@@ -8,10 +8,14 @@ wheels. There are no roller joints, no timing belt and no wheel-velocity channel
 Its contract is **not** interchangeable with the wheeled one:
 
 * action 14 = 14 joint positions (the two ankles are position servos);
-* policy observation 61 / critic 64 — the ankle *angle* is observed because a
-  foot joint is bounded, unlike a rolling wheel.
+* policy observation 61 — the ankle *angle* is observed because a foot joint is
+  bounded, unlike a rolling wheel;
+* critic observation is per task: 64 for ``CyberDuckLegStandFlat``
+  (61 + ``base_lin_vel``), 76 for ``CyberDuckLegWalkFlat`` (61 + ``base_lin_vel``
+  + upstream mjlab's four privileged foot terms, critic-only).
 
-Contract documented in ``conf/ppo/task/cyberduck_leg_stand_flat/base.yaml``.
+Contract documented in ``conf/ppo/task/cyberduck_leg_stand_flat/base.yaml`` and
+``conf/ppo/task/cyberduck_leg_walk_flat/base.yaml``.
 """
 
 from unilab.base import registry

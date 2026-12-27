@@ -241,8 +241,11 @@ def test_runtime_env_matches_the_leg_contract() -> None:
         assert obs["obs"].shape == (2, _POLICY_WIDTH)
         assert torch.isfinite(obs["obs"]).all()
 
-        obs, _, _, _ = env.step(torch.zeros(2, 14))
-        assert torch.isfinite(obs["obs"]).all()
+        # ``step`` returns a TorchEnvState, whose ``obs`` is the dict of tensors.
+        state = env.step(torch.zeros(2, 14, dtype=torch.float32, device=env.device))
+        assert state.obs["obs"].shape == (2, _POLICY_WIDTH)
+        assert state.obs["critic"].shape == (2, _CRITIC_WIDTH)
+        assert torch.isfinite(state.obs["obs"]).all()
     finally:
         close = getattr(env, "close", None)
         if close is not None:

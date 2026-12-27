@@ -10,11 +10,12 @@ URDF 审计结论、观测/动作维度契约，以及后续任务（全向移�
 | 型号 | 资产目录 | 末端执行器 | 每腿伺服 | 本文适用范围 |
 |---|---|---|---|---|
 | CyberDuck **Wheel** | `src/unilab/assets/robots/cyberduck-wheel/` | 同步带驱动的两个滚轮（47:36），ankle 是速度伺服 | 4 位置 + 1 速度 | §1–§12 全部（历史任务与部署包） |
-| CyberDuck **Leg** | `src/unilab/assets/robots/cyberduck-leg/` | 楔形足垫，ankle 是位置伺服 | 5 位置 | §13（资产与契约，尚未注册任务） |
+| CyberDuck **Leg** | `src/unilab/assets/robots/cyberduck-leg/` | 楔形足垫，ankle 是位置伺服 | 5 位置 | §13（资产与契约；已注册 stand / walk 两个任务） |
 
 **两个型号的接口不可互换**：Wheel 的动作是 12 位置 + 2 轮速（14 维）、观测 59/62；
-Leg 的动作是 14 个位置关节（每腿 5 个，含 ankle），观测因此是 61/64。把 Wheel 的
-checkpoint 直接喂给 Leg 会维度不匹配，语义也不对（轮速 vs 踝角）。
+Leg 的动作是 14 个位置关节（每腿 5 个，含 ankle），观测**按任务不同**：stand 是
+61/64，walk 是 61/76（walk 的 critic 保留上游 mjlab 的四组特权足部项，见 §13.4）。
+把 Wheel 的 checkpoint 直接喂给 Leg 会维度不匹配，语义也不对（轮速 vs 踝角）。
 
 ## 1. 资产登记（CyberDuck Wheel）
 
@@ -1109,11 +1110,12 @@ Wheel；2026-12-23 由 `motions/cyberduck/` 改名）。**Leg 目前没有参考
 - 左右 `hip_yaw` / `hip_roll` 限位**互为镜像但符号不对称**（与 Wheel 相同的坑），
   写对称动作/奖励时必须显式给左侧取负；
 - **静立姿态**：全零关节 → 足垫底面 z=-0.0410、base z=0.2080；入库 spawn z=0.2120
-  （4 mm 余量）。静置 3 s 后 base z=0.2114、倾角 0.29°、只有 4 个足垫接触点；
+  （4 mm 余量）。静置 3 s 后 base z=0.2114、倾角 0.29°、只有两片足垫接触地面
+  （`d.ncon=8`：box 足垫 × plane 地板每片报 4 个角点，不是 4 个接触点）；
 - 整机 CoM=(-0.0009, -0.0010, 0.1898)，支撑多边形 x∈[-0.0287, +0.0513]、
   y∈[±0.1054]：**CoM 在支撑内**，但余量同样不对称——后 2.8 cm、前 5.2 cm、侧 10.4 cm，
   所以站立类任务最容易向后坐倒；
-- 慢速下蹲（hip_pitch=calf 反向 0→1.6 rad）保持四足着地、倾角 <3°，
+- 慢速下蹲（hip_pitch=calf 反向 0→1.6 rad）保持两片足垫着地、倾角 <3°，
   说明足垫几何和踝伺服构型可用；开环大幅抬腿（无闭环平衡）会翻，与 Wheel 的结论一致。
 
 ### 13.3 场景片段
@@ -1131,13 +1133,24 @@ Wheel；2026-12-23 由 `motions/cyberduck/` 改名）。**Leg 目前没有参考
 足式型号现在有两个已注册任务：`CyberDuckLegStandFlat`（站稳）与
 `CyberDuckLegWalkFlat`（速度跟踪行走，对应官方 `microduck_velocity_env_cfg`）。
 
-| 项 | Wheel（14 动作 / 59·62 观测） | **Leg（14 动作 / 61·64 观测）** |
+| 项 | Wheel（14 动作 / 59·62 观测） | **Leg（14 动作 / 61 策略观测）** |
 |---|---|---|
 | 动作 | 12 位置 + 2 轮速 | **14 个位置关节**（每腿 5，含 ankle） |
 | `q_target` | 位置 `default + 0.5a`，轮速 `20a` | 全部 `default + 0.5a` |
 | 策略观测 | `joint_pos(12)` | `joint_pos(14)`，**ankle 角进观测**（脚关节角有界，是真实状态） |
-| critic 观测 | 62 | 64 |
+| critic 观测 | 62 | **stand 64 / walk 76**（见下） |
 | 命令 | `[twist(3), head_pose(4), body_pose(6)]` | 同左（保持家族布局） |
+
+**Leg 的 critic 宽度按任务不同，不要合并成一个数**：
+
+- `CyberDuckLegStandFlat`：**64** = 策略 61 + `base_lin_vel(3)`。
+- `CyberDuckLegWalkFlat`：**76** = 策略 61 + `base_lin_vel(3)` + **12 维特权足部项**。
+  这 12 维是上游 mjlab 的四个 per-foot 项，walk 任务**有意保留**（`microduck_velocity_env_cfg`
+  的 critic 只删 `height_scan`）：`foot_height(2)`、`foot_air_time(2)`、`foot_contact(2)`、
+  `foot_contact_forces(6，两路 3 维力传感器取 sign(f)*log1p(|f|))`。它们只进 critic、
+  不进 actor，所以导出的 actor/ONNX 契约仍是 61 维。合计 61 + 3 + 12 = 76。
+  实现在 `src/unilab/conf/ppo/task/cyberduck_leg_walk_flat/base.yaml` 的
+  `env.observations.critic.terms`，该文件头部注释说明了为何不照搬 stand 的 64。
 
 **HOME 姿态**（`scene_flat.xml` 的 `home` keyframe，与官方 MicroDuck HOME 同理但
 按本机重解）：`hip_pitch +0.30 / calf −0.70 / ankle +0.35`、`neck_pitch +0.35 /
@@ -1147,8 +1160,8 @@ head_pitch +0.35`，base z = 0.2071；静置后 base 0.2051 m、倾角 5°，**�
 
 任务配置：
 - `src/unilab/conf/ppo/task/cyberduck_leg_stand_flat/`
-- `src/unilab/conf/ppo/task/cyberduck_leg_walk_flat/`（命令 `vx∈[-0.25,0.45]`、`vy∈±0.10`、
-  `wz∈±0.8`；奖励含 `feet_air_time` 步态项，绑 `l_foot_contact`/`r_foot_contact`）
+- `src/unilab/conf/ppo/task/cyberduck_leg_walk_flat/`（命令 `vx∈[-0.4,0.4]`、`vy∈[-0.3,0.3]`、
+  `wz∈[-1.0,1.0]`；奖励含 `feet_air_time` 步态项，绑 `l_foot_contact`/`r_foot_contact`）
 
 ```bash
 uv run train --algo ppo --task cyberduck_leg_stand_flat --sim mujoco
@@ -1175,6 +1188,9 @@ Leg 是**纯足式**，没有 Wheel 的"踝角无界"问题，所以 ankle 角�
 注意**动作维度虽然同为 14，含义完全不同**（Wheel 最后 2 维是轮速、Leg 是踝角），
 所以两边的 checkpoint 与 ONNX **不能互换**，`deploy/` 下现有包全部属于 Wheel。
 
+> 历史说明：上表的 61 / 64 是入库时对 stand 任务的建议值，**已被 §13.4 取代**。
+> 实际实现的 stand 是 61/64，walk 是 61/76（见 §13.4）；两型号仍不可互换。
+
 ### 13.6 验证命令
 
 ```bash
@@ -1186,5 +1202,10 @@ d = mujoco.MjData(m); mujoco.mj_resetDataKeyframe(m, d, m.key("stand").id)
 for _ in range(1500): mujoco.mj_step(m, d)
 print("mass", m.body_mass.sum(), "base z", d.qpos[2], "contacts", d.ncon)
 PY
-# 期望：mass 3.10407797，base z≈0.2114，contacts 4（全部是 floor × *_foot_geom）
+# 期望：mass 3.10407797，base z≈0.2114，contacts 8（全部是 floor × *_foot_geom）
 ```
+
+`contacts` 是 8 而不是 4：两片都是平面 box 足垫，box × plane 每片报 **4 个角点**，
+所以左右各 4 个、合计 8（接触的 geom 集合仍然只有 `l_foot_geom` / `r_foot_geom`）。
+判断「是否只有足垫着地」要看 geom 集合，不要看 `ncon` 的具体数值；MuJoCo 版本或
+足垫网格细分变化时该计数会变。

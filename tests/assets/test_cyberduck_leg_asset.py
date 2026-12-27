@@ -2,10 +2,11 @@
 
 ``cyberduck-leg`` is the footed sibling of ``cyberduck-wheel``: same torso, head
 and 5-DoF leg topology, but each ankle is a position servo driving a wedge foot
-pad instead of a velocity servo driving two belt-coupled rollers. It is
-asset-only — no task is registered yet — so these tests pin the facts a future
-task must build on: the compiled model, the stance geometry, the actuator
-contract, and the fact that the wheeled contract is *not* reused.
+pad instead of a velocity servo driving two belt-coupled rollers. The
+``CyberDuckLegStandFlat`` / ``CyberDuckLegWalkFlat`` tasks are registered on it,
+so these asset tests pin the facts those tasks build on: the compiled model, the
+stance geometry, the actuator contract, and the fact that the wheeled contract
+is *not* reused.
 
 The mesh directory is gitignored, so every MuJoCo test skips when the local
 assets are absent.

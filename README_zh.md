@@ -7,8 +7,8 @@
 资产、算法、部署包、测试和文档：
 
 - **CyberDuck** 鸭形双足家族：`cyberduck-wheel` 运动/技能任务（站立、驱动、侧移、
-  跌倒起身、前滚），包含 PPO 训练与 ONNX 部署包；以及仅资产入库的
-  `cyberduck-leg` 足式型号；
+  跌倒起身、前滚），包含 PPO 训练与 ONNX 部署包；以及足式的
+  `cyberduck-leg` 型号（已注册 stand / walk 任务）；
 - **高擎 Mini Pi Plus（pi_plus）** 22-DOF 人形机器人资产与 117 段参考动作库；
 - **SuperMimic**（`PiPlusSuperMimic`）世界模型引导的模仿学习训练、评估与渲染；
 - **UFO**（`PiPlusUFO`）多设计行为基础模型移植：FB-CPR-Aux、TeCH、
@@ -58,7 +58,8 @@ CyberDuck 是本实验室基于开源 MicroDuck 二次开发的鸭形双足平�
 - `CyberDuckLegStandFlat` —— 保持蹲姿站立
 - `CyberDuckLegWalkFlat` —— 速度指令行走
 
-它的契约与轮式不同（61/64 观测、14 个位置动作，含踝关节），**两个型号的 checkpoint
+它的契约与轮式不同（14 个位置动作含踝关节、策略观测 61；critic 在 stand 任务是 64、
+在 walk 任务是 76，后者保留上游 mjlab 的四组特权足部项），**两个型号的 checkpoint
 不能互换**；详见下文文档 §13.4。
 
 通过 UniLab CLI 使用 PPO 训练，例如：

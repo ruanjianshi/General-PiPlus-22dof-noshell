@@ -70,14 +70,19 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   MicroDuck locomotion design: `CyberDuckLegStandFlat` (crouched stance) and
   `CyberDuckLegWalkFlat` (velocity-command walking), with owner YAMLs under
   `conf/ppo/task/cyberduck_leg_{stand,walk}_flat/`. The leg contract is 14
-  position actions (ankles included, no wheel-velocity channel) and 61/64
-  observations, so it is not interchangeable with the wheeled tasks. The scene
-  fragment gained a `home` keyframe (`hip_pitch +0.30 / calf -0.70 / ankle
-  +0.35`) that settles on both sole pads at base z = 0.2051 m.
+  position actions (ankles included, no wheel-velocity channel) and 61 policy
+  observations, so it is not interchangeable with the wheeled tasks; the critic
+  is 64 for the stand task and 76 for the walk task, which keeps upstream
+  mjlab's four privileged foot terms (`foot_height`, `foot_air_time`,
+  `foot_contact`, `foot_contact_forces`). The scene fragment gained a `home`
+  keyframe (`hip_pitch +0.30 / calf -0.70 / ankle +0.35`) that settles on both
+  sole pads at base z = 0.2051 m.
   新增两个 CyberDuck Leg（足式型号）任务，参考官方 MicroDuck 运动设计：
   `CyberDuckLegStandFlat`（蹲姿站立）与 `CyberDuckLegWalkFlat`（速度指令行走），
   owner YAML 在 `conf/ppo/task/cyberduck_leg_{stand,walk}_flat/`。足式契约为
-  14 个位置动作（含踝关节、没有轮速通道）与 61/64 观测，与轮式任务**不可互换**。
+  14 个位置动作（含踝关节、没有轮速通道）与 61 维策略观测，与轮式任务**不可互换**；
+  critic 在 stand 任务是 64、在 walk 任务是 76（walk 保留上游 mjlab 的四组特权足部项
+  `foot_height`、`foot_air_time`、`foot_contact`、`foot_contact_forces`）。
   场景片段新增 `home` keyframe（`hip_pitch +0.30 / calf -0.70 / ankle +0.35`），
   静置后两个足垫着地、base z = 0.2051 m。
 
@@ -86,16 +91,18 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   `scene_flat.xml`, `source.urdf`, `source.csv`). It shares the torso, head and
   5-DoF leg topology with the wheeled variant but ends each leg in a wedge foot
   pad driven by a position-servo ankle (15 servos, 3.1041 kg, 16 links). The
-  model compiles, holds a static stance on all four foot pads, and carries
-  contact sensors for stance/fall detection. No task is registered yet; the
-  suggested 61/64 observation and 14-position action contract is documented in
+  model compiles, holds a static stance on both sole pads, and carries
+  contact sensors for stance/fall detection. It was imported asset-only; the
+  stand and walk tasks listed above register it, and their per-task contract
+  (61 policy observations, critic 64 for stand and 76 for walk) is documented in
   `docs/cyberduck/cyberduck_tasks_zh.md` §13.
   足式型号以"仅资产"形式入库到 `src/unilab/assets/robots/cyberduck-leg/`
   （`cyberduck-leg.xml`、`scene_flat.xml`、`source.urdf`、`source.csv`）。它与
   轮式共用躯干、头部与 5 DoF 腿拓扑，但每腿末端是位置伺服驱动的楔形足垫
-  （15 个舵机、3.1041 kg、16 个 link）。模型可编译、能四足静立，并带有
-  站姿/跌倒检测接触传感器。尚未注册任务；建议的 61/64 观测与 14 维位置动作
-  契约见 `docs/cyberduck/cyberduck_tasks_zh.md` §13。
+  （15 个舵机、3.1041 kg、16 个 link）。模型可编译、能双足垫静立，并带有
+  站姿/跌倒检测接触传感器。入库时仅含资产；上文的 stand / walk 两个任务已将其
+  注册，按任务的观测契约（61 维策略观测，critic 在 stand 为 64、在 walk 为 76）
+  见 `docs/cyberduck/cyberduck_tasks_zh.md` §13。
 
 ## 1.6.6 (2026-12-03)
 
