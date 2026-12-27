@@ -333,6 +333,106 @@ def test_ufo_fb_agent_update_and_inference(shared_critic: bool) -> None:
     agent.load_state_dict(agent.state_dict())
 
 
+def test_ufo_fb_discount_broadcasts_along_column_axis() -> None:
+    """ADR-0024: a per-sample discount multiplies column j, like upstream.
+
+    Upstream HT_BFM (``humanoidverse/agents/fb/agent.py:242``) computes
+    ``diff = Ms - discount * target_M`` with ``discount`` shaped ``(batch,)``
+    against ``(num_parallel, batch, batch)``, so sample j's discount lands on
+    column j. The port reshaped it to ``(batch, 1)`` and landed on row i.
+    Diagonal entries agree either way; off-diagonal FB targets do not.
+    """
+    torch.manual_seed(0)
+    num_parallel, batch, z_dim = 2, 4, 8
+    forward = ForwardArchiConfig(
+        hidden_dim=16,
+        hidden_layers=1,
+        embedding_layers=2,
+        model="simple",
+        num_parallel=num_parallel,
+    )
+    model_cfg = FBModelConfig(
+        z_dim=z_dim,
+        seq_length=2,
+        history_length=4,
+        f=forward,
+        b=BackwardArchiConfig(hidden_dim=16, hidden_layers=1, norm=True),
+        actor=ActivatorArchiConfig(
+            hidden_dim=16, hidden_layers=1, embedding_layers=2, model="simple"
+        ),
+        critic=forward,
+        aux_critic=forward,
+        discriminator=DiscriminatorArchiConfig(hidden_dim=16, hidden_layers=1),
+        shared_critic=True,
+    )
+    # ortho_coef=0 keeps fb_offdiag exactly the forward-backward consistency term.
+    train_cfg = FBCTrainConfig(
+        batch_size=batch, ortho_coef=0.0, q_loss_coef=0.0, fb_pessimism_penalty=0.0
+    )
+    agent = FBcprAuxAgent(OBS_DIMS, ACTION_DIM, model_cfg, train_cfg, device="cpu", seed=0)
+
+    fs = torch.randn(num_parallel, batch, z_dim, requires_grad=True)
+    b = torch.randn(batch, z_dim, requires_grad=True)
+    target_fs = torch.randn(num_parallel, batch, z_dim)
+    target_b = torch.randn(batch, z_dim)
+    agent.sample_action_from_norm_obs = lambda obs, z: torch.zeros(batch, ACTION_DIM)  # type: ignore[method-assign]
+    agent.model.forward = lambda obs, z, action: fs  # type: ignore[method-assign]
+    agent.model.backward = lambda goal: b  # type: ignore[method-assign]
+    # ``forward`` (not the module itself) so the registered target submodules
+    # keep their nn.Module identity.
+    agent.model.target_forward_map.forward = lambda obs, z, action: target_fs  # type: ignore[method-assign]
+    agent.model.target_backward_map.forward = lambda goal: target_b  # type: ignore[method-assign]
+
+    ms = torch.matmul(fs.detach(), b.detach().T)
+    target_m = torch.matmul(target_fs, target_b.T).mean(dim=0)
+    off_diag = 1.0 - torch.eye(batch)
+    off_diag_sum = float(batch * (batch - 1))
+
+    def offdiag_metric(diff: torch.Tensor) -> float:
+        return float(0.5 * (diff * off_diag).pow(2).sum() / off_diag_sum)
+
+    obs = {key: torch.zeros(batch, dim) for key, dim in OBS_DIMS.items()}
+    goal = {key: torch.zeros(batch, dim) for key, dim in OBS_DIMS.items()}
+    # A constant discount makes the off-diagonal sum invariant under transpose,
+    # so the two layouts must be told apart with per-sample values.
+    discount = torch.tensor([0.98, 0.98, 0.0, 0.98])
+    metrics = agent.update_fb(
+        obs=obs,
+        action=torch.zeros(batch, ACTION_DIM),
+        discount=discount,
+        next_obs=obs,
+        goal=goal,
+        z=torch.zeros(batch, z_dim),
+        q_loss_coef=None,
+        clip_grad_norm=None,
+    )
+
+    column_layout = offdiag_metric(ms - discount.reshape(-1) * target_m)
+    row_layout = offdiag_metric(ms - discount.reshape(-1, 1) * target_m)
+    assert float(metrics["fb_offdiag"]) == pytest.approx(column_layout, rel=1e-5)
+    assert float(metrics["fb_offdiag"]) != pytest.approx(row_layout, rel=1e-5)
+
+    # The two layouts agree only on the diagonal, so the change is confined to
+    # off-diagonal FB targets.
+    column_diff = ms - discount.reshape(-1) * target_m
+    row_diff = ms - discount.reshape(-1, 1) * target_m
+    diagonal = torch.diagonal(column_diff, dim1=1, dim2=2)
+    assert torch.allclose(diagonal, torch.diagonal(row_diff, dim1=1, dim2=2))
+    assert not torch.allclose(column_diff, row_diff)
+
+    # A terminated sample zeroes its own column (every row) under the upstream
+    # layout; a fresh sample at index 0 must not exempt row 0 from any discount.
+    terminated = torch.zeros(batch, dtype=torch.bool)
+    terminated[0] = True
+    discount_t = 0.98 * (~terminated).float()
+    column_t = ms - discount_t.reshape(-1) * target_m
+    row_t = ms - discount_t.reshape(-1, 1) * target_m
+    assert torch.allclose(column_t[:, :, 0], ms[:, :, 0])
+    assert not torch.allclose(column_t[:, 0, 1:], ms[:, 0, 1:])
+    assert torch.allclose(row_t[:, 0, :], ms[:, 0, :])
+    assert not torch.allclose(row_t[:, 1:, 0], ms[:, 1:, 0])
+
+
 def test_ufo_poincare_projection_and_build_agent() -> None:
     torch.manual_seed(0)
     cfg = _small_model_cfg(shared_critic=True, z_geometry="poincare_ball")

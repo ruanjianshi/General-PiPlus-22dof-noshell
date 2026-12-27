@@ -149,10 +149,7 @@ class UFOCommand(CommandTerm):
         if cfg.clip_weight_by_group:
             weights = _motion_clip_weight_map(cfg.motion_files, cfg.clip_weight_by_group)
             applied = torch.tensor(
-                [
-                    float(weights.get(name, 1.0))
-                    for name in self.motion.names
-                ],
+                [float(weights.get(name, 1.0)) for name in self.motion.names],
                 dtype=torch.float32,
                 device=device,
             )
@@ -386,6 +383,13 @@ class UFOCommand(CommandTerm):
     # ----------------------------------------------------------- reset/update
     def _sample_frames(self, count: int) -> tuple[torch.Tensor, torch.Tensor]:
         """Sample reset frames and the inclusive window end for each world.
+
+        Selection is clip-first: a whole clip is drawn from
+        ``motion.clip_weight`` and only then a window inside it. Sampling is
+        therefore clip-uniform (a 273 s recording and a 2 s loop cost one draw
+        each) and a weighted clip keeps its per-clip share regardless of how
+        many windows it contains. That is the MotionLib contract and what
+        ``clip_weight_by_group`` down-weighting assumes.
 
         Training clips can be longer than the episode budget (PiPlus has many
         33-60s reference clips while ``max_episode_steps`` is 500 = 10s). For

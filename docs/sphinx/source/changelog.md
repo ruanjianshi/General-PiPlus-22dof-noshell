@@ -66,6 +66,20 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
 
 ### Fixed / 修复
 
+- Fixed the UFO FB-CPR-Aux forward-backward consistency loss so a per-sample
+  discount multiplies column j of the `(num_parallel, batch, batch)` target,
+  matching upstream HT_BFM (`humanoidverse/agents/fb/agent.py:242`); the port
+  had reshaped it to `(batch, 1)` and applied a terminated sample's mask to a
+  whole row. Only off-diagonal FB targets change — the diagonal is identical.
+  See ADR-0024. The critic/aux-critic TD targets keep their reward-side
+  `(batch, 1)` broadcasting, which is correct.
+  修复 UFO FB-CPR-Aux 的前向-后向一致性损失：per-sample discount 现在乘
+  `(num_parallel, batch, batch)` 目标的第 j 列，与上游 HT_BFM
+  （`humanoidverse/agents/fb/agent.py:242`）一致；移植版曾把它 reshape 成
+  `(batch, 1)`，让一条 terminated 样本的 mask 作用到一整行。只有 off-diagonal
+  的 FB target 改变，对角线完全一致。见 ADR-0024。critic/aux-critic 的 TD 目标
+  保留 reward 侧的 `(batch, 1)` 广播，那是正确的。
+
 - Fixed the two UFO evaluation probes so their verdicts are reproducible.
   `scripts/tools/eval_ufo_tracking.py` now runs the environment in `eval_mode`,
   so a third of the clips no longer start lying on the floor from

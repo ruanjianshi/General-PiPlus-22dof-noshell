@@ -520,8 +520,12 @@ class FBcprAuxAgent:
         fs = self.model.forward(obs, z, action)
         b = self.model.backward(goal)
         ms = torch.matmul(fs, b.T)
-        discount_col = discount.reshape(-1, 1)
-        diff = ms - discount_col * target_m
+        # Upstream HT_BFM (agents/fb/agent.py:242) computes
+        # ``diff = Ms - discount * target_M`` with ``Ms`` of shape
+        # ``(num_parallel, batch, batch)`` and ``discount`` of shape
+        # ``(batch,)``. Broadcasting therefore applies sample j's discount to
+        # column j of every row, not to row i. See ADR-0024.
+        diff = ms - discount.reshape(-1) * target_m
         fb_offdiag = 0.5 * (diff * off_diag).pow(2).sum() / off_diag_sum
         fb_diag = -torch.diagonal(diff, dim1=1, dim2=2).mean() * ms.shape[0]
         fb_loss = fb_offdiag + fb_diag

@@ -78,14 +78,17 @@ def test_ufo_command_training_samples_contiguous_10s_windows() -> None:
     cmd._device = torch.device("cpu")
     cmd.eval_mode = False
     cmd.max_episode_steps = 20
+    # The production MotionLib samples a whole clip by weight and then a window
+    # inside it, so the stub must carry ``clip_weight`` like the real library.
     cmd.motion = SimpleNamespace(
         names=["long", "short"],
         clip_start=torch.tensor([0, 1000], dtype=torch.long),
         clip_len=torch.tensor([1000, 15], dtype=torch.long),
+        clip_weight=torch.ones(2, dtype=torch.float32),
     )
 
     with patch(
-        "unilab.tasks.UFO.manager_terms.torch.randint",
+        "unilab.tasks.UFO.manager_terms.torch.multinomial",
         return_value=torch.tensor([0, 1, 0, 1], dtype=torch.long),
     ):
         frames, window_ends = cmd._sample_frames(4)
@@ -97,6 +100,32 @@ def test_ufo_command_training_samples_contiguous_10s_windows() -> None:
     assert torch.all(short_frames == 1000)
     assert torch.all(short_ends == 1014)
     assert torch.all(short_ends - short_frames + 1 == 15)
+
+
+def test_ufo_command_training_draws_clips_by_weight_before_windows() -> None:
+    """Clip-first sampling: ``_sample_frames`` draws a whole clip by weight.
+
+    The window is chosen inside the drawn clip, so a zero-weight clip is never
+    reached even though its frames are in the library. This is the contract
+    ``clip_weight_by_group`` down-weighting relies on; sampling a window start
+    by weight instead would let a long clip outvote a short one.
+    """
+    cmd = UFOCommand.__new__(UFOCommand)
+    cmd._device = torch.device("cpu")
+    cmd.eval_mode = False
+    cmd.max_episode_steps = 20
+    cmd.motion = SimpleNamespace(
+        names=["long", "short"],
+        clip_start=torch.tensor([0, 1000], dtype=torch.long),
+        clip_len=torch.tensor([1000, 15], dtype=torch.long),
+        clip_weight=torch.tensor([0.0, 1.0], dtype=torch.float32),
+    )
+
+    torch.manual_seed(0)
+    frames, window_ends = cmd._sample_frames(64)
+
+    assert torch.all(frames == 1000)
+    assert torch.all(window_ends == 1014)
 
 
 def test_ufo_manifest_source_fps_map_reads_mixed_fps(tmp_path) -> None:
@@ -174,9 +203,10 @@ def test_ufo_command_eval_mode_keeps_full_clip_end() -> None:
         names=["long"],
         clip_start=torch.tensor([0], dtype=torch.long),
         clip_len=torch.tensor([1000], dtype=torch.long),
+        clip_weight=torch.ones(1, dtype=torch.float32),
     )
     with patch(
-        "unilab.tasks.UFO.manager_terms.torch.randint",
+        "unilab.tasks.UFO.manager_terms.torch.multinomial",
         return_value=torch.tensor([0, 0], dtype=torch.long),
     ):
         frames, window_ends = cmd._sample_frames(2)

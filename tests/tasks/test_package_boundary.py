@@ -28,6 +28,20 @@ _RUNTIME_NUMPY_ALLOWLIST = {
     # context event's cold-path geom id staging.
     "src/unilab/tasks/supermimic/training/learner.py",
     "src/unilab/tasks/supermimic/manager_terms.py",
+    # CyberDuck fallen-pose staging drives MuJoCo's native CPU model
+    # (mj_kinematics + mj_geomDistance per env) to measure ground clearance
+    # before a reset. The NumPy round-trip is the MuJoCo host boundary, not a
+    # tensor-runtime conversion: it runs once per reset on the cold path and the
+    # results are converted straight back to a device tensor.
+    "src/unilab/tasks/locomotion/cyberduck_wheel/manager_terms.py",
+    "src/unilab/tasks/locomotion/cyberduck_wheel/roll_terms.py",
+    # Side-step behavior-cloning teacher. Host-only reference controller: it
+    # consumes a NumPy foot-placement state vector and is not part of the
+    # Manager runtime hot path.
+    "src/unilab/tasks/locomotion/cyberduck_wheel/teacher.py",
+    # Rollout comparison rendering: qpos buffers go straight to the MuJoCo
+    # viewer, which takes NumPy arrays.
+    "src/unilab/tasks/supermimic/render.py",
 }
 _PRODUCTION_NUMPY_IMPORT_ALLOWLIST = {
     # Base-owner adapter/reset-host boundary. These modules negotiate CPU
