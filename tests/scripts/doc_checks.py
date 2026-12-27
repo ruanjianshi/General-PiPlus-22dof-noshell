@@ -120,11 +120,28 @@ def find_docs(root: Path) -> list[Path]:
     return sorted(set(docs))
 
 
+# A doc that walks the reader through creating a file of their own (a recipe, not
+# a repository artifact) can opt that line out of the path checks. The comment must
+# be on the same line as the reference: an opt-out is per-line on purpose, so a
+# stale real path cannot hide behind a blanket file-level exemption.
+_IGNORE_LINE_MARKER = "doc-check: ignore-path"
+
+
+def _line_is_ignored(content: str, offset: int) -> bool:
+    """True when the line containing ``offset`` carries the opt-out marker."""
+    line_start = content.rfind("\n", 0, offset) + 1
+    line_end = content.find("\n", offset)
+    line = content[line_start:] if line_end == -1 else content[line_start:line_end]
+    return _IGNORE_LINE_MARKER in line
+
+
 def check_script_references(content: str, doc_path: Path, root: Path) -> list[str]:
     errors: list[str] = []
     script_pattern = r"(?<![\w/.-])(scripts/(?:[A-Za-z0-9_/-]+/)?[A-Za-z0-9_]+\.py)\b"
     for match in re.finditer(script_pattern, content):
         script_path = match.group(1)
+        if _line_is_ignored(content, match.start()):
+            continue
         if not (root / script_path).exists():
             errors.append(f"{doc_path}: Script not found: {script_path}")
     return errors
@@ -145,6 +162,8 @@ def check_file_paths(content: str, doc_path: Path, root: Path) -> list[str]:
         for match in re.finditer(pattern, content):
             rel_path = match.group(1)
             if any(token in rel_path for token in ("*", "<", "{", "}", "...")):
+                continue
+            if _line_is_ignored(content, match.start()):
                 continue
             if "::" in rel_path:
                 rel_path = rel_path.split("::", 1)[0]
@@ -261,7 +280,13 @@ def check_hydra_keys(content: str, doc_path: Path, root: Path) -> list[str]:
             or "scripts/play_interactive.py" in stripped
             or "scripts/play_viser.py" in stripped
         )
-        is_override_line = bool(re.match(r"^[a-zA-Z_][a-zA-Z0-9_.-]*=", stripped))
+        # A real override line is a command, so it is plain ASCII. Prose that
+        # happens to wrap a key assignment in CJK text (e.g. a bullet describing
+        # `tilt_max=0.50, joint_offset=0.15`) is not a command and must not be
+        # validated as one.
+        is_override_line = bool(re.match(r"^[a-zA-Z_][a-zA-Z0-9_.-]*=", stripped)) and (
+            stripped.isascii()
+        )
         if not (is_cli_line or is_override_line):
             continue
 

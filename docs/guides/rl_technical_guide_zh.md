@@ -270,7 +270,7 @@ reward_buf = raw_value * weight * dt
 
 ### 3.8 一个完整的 MDP 实例：G1 walk（PPO 配置）
 
-以 `conf/ppo/task/g1_walk_flat/base.yaml` 为例：
+以 `src/unilab/conf/ppo/task/g1_walk_flat/base.yaml` 为例：
 
 **观测（policy 98 维）**
 
@@ -348,7 +348,7 @@ max_episode_steps = int(max_episode_seconds / ctrl_dt)
 
 `ManagerBasedRlEnvCfg.validate()` 要求 `ctrl_dt / sim_dt` 是整数倍，否则报错。
 
-以 G1 walk 为例（`conf/ppo/task/g1_walk_flat/base.yaml`）：
+以 G1 walk 为例（`src/unilab/conf/ppo/task/g1_walk_flat/base.yaml`）：
 
 | 量 | 值 |
 |---|---|
@@ -909,7 +909,7 @@ curriculum:
 
 ### 8.3 G1 的惩罚课程
 
-`conf/sac/task/g1_walk_flat/base.yaml`：
+`src/unilab/conf/sac/task/g1_walk_flat/base.yaml`：
 
 ```yaml
 curriculum:
@@ -1197,7 +1197,7 @@ T_总 ≈ 500 × T_轮
 
 ### 12.2 FlashSAC：4096 × 500
 
-配置（`conf/flashsac/task/g1_walk_flat/base.yaml` + `conf/flashsac/config.yaml`）：
+配置（`src/unilab/conf/flashsac/task/g1_walk_flat/base.yaml` + `src/unilab/conf/flashsac/config.yaml`）：
 
 ```yaml
 algo:

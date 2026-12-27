@@ -122,20 +122,28 @@ def test_runtime_env_builds_and_roll_reset_states() -> None:
     ensure_registries()
 
     cfg = _compose(["task=cyberduck_wheel_roll_flat/mujoco"])
-    # Force the nominal upright standing start for the smoke test and drop the
-    # spawn-mix curriculum so it cannot reinstate mid-roll spawns.
+    # Force the nominal upright standing start for the smoke test. The owner YAML
+    # carries neither a spawn-mix nor a standing-lean curriculum any more (the
+    # test above pins that), so there is nothing to drop; guard in case one is
+    # reinstated later, instead of deleting a key the config no longer defines.
     from omegaconf import OmegaConf
 
     OmegaConf.set_struct(cfg, False)
-    del cfg.env.curriculum["roulade_spawn_mix"]
-    if "standing_lean_ramp" in cfg.env.curriculum:
-        del cfg.env.curriculum["standing_lean_ramp"]
+    for stale_curriculum in ("roulade_spawn_mix", "standing_lean_ramp"):
+        if stale_curriculum in cfg.env.curriculum:
+            del cfg.env.curriculum[stale_curriculum]
     params = cfg.env.events.roll_reset.params
     params.standing_prob = 1.0
     params.midroll_prob = 0.0
     params.standing_tilt_max = 0.0
     params.roll_limit = 0.0
     params.joint_noise_std = 0.0
+    # The downstream handoff curriculum seeds a world from a mid-roll snapshot,
+    # which pre-winds ``accum`` to a full turn (2*pi) by design. ``standing_prob``
+    # does not gate it -- ``handoff_prob`` is an independent draw -- so it has to
+    # be turned off here for the "nominal upright HOME start" assertions below to
+    # mean what they say.
+    params.handoff_prob = 0.0
     override = EnvConfigAdapter(cfg, root_dir=ROOT_DIR).build_task_env_cfg_override()
     env = registry.make(_TASK, num_envs=8, sim_backend="mujoco", env_cfg_override=override)
     try:

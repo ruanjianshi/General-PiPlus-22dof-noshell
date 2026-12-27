@@ -75,8 +75,8 @@ src/unilab/tasks/UFO/
 └── evaluate.py              # tracking / goal / reward 推理与评估 CLI
 ```
 
-旧版 `src/unilab/tasks/UFO/BFM-Zero/`、`conf/bfm_zero/`、`scripts/train_bfm_zero.py`、
-`tests/tasks/test_bfm_zero_pi_plus.py` 已由本结构取代；任务名由 `PiPlusBFMZero`
+旧版 `src/unilab/tasks/UFO/BFM-Zero/`、`conf/bfm_zero/`、`scripts/train_bfm_zero.py`、 <!-- doc-check: ignore-path -->
+`tests/tasks/test_bfm_zero_pi_plus.py` 已由本结构取代 <!-- doc-check: ignore-path -->；任务名由 `PiPlusBFMZero`
 改为 `PiPlusUFO`。
 
 ## 4. 使用方式

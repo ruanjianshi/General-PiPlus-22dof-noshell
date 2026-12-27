@@ -234,10 +234,10 @@ reset 能力（MuJoCo backend 也声明支持），但 mdp 只暴露了 `dof_arm
   uv sync --frozen --extra mujoco      # 已执行
   ```
 
-- 1.6.6 的 PPO 入口有个现存 bug：`conf/ppo/config.yaml` 仍带 `algo.resume: false`，
+- 1.6.6 的 PPO 入口有个现存 bug：`src/unilab/conf/ppo/config.yaml` 仍带 `algo.resume: false`，
   而 `reject_removed_ppo_resume_keys` 对任何非 null 值 fail closed（go2/g1 同样失败）。
   CyberDuck 的任务 YAML 里显式写了 `algo.resume: null` 规避；其他任务需要
-  命令行加 `algo.resume=null`，或由仓库维护者从 `conf/ppo/config.yaml` 删掉该键。
+  命令行加 `algo.resume=null`，或由仓库维护者从 `src/unilab/conf/ppo/config.yaml` 删掉该键。
 
 - 训练 / 评估：
 
@@ -514,7 +514,7 @@ checkpoint 扫描（随机指令）：wz RMSE / 成功率
 相位奖励能让它抬起一条腿，但**一个任务里同时学轮式驱动、差速转向和侧步**，1500 iter 不够且互相打架。
 stand 在新契约下无退化（0 摔、倾角 0.65°、action-rate 0.23）。
 
-**已拆分**：侧步独立成 `CyberDuckWheelSideStepFlat`（`conf/ppo/task/cyberduck_wheel_side_step_flat/`）：
+**已拆分**：侧步独立成 `CyberDuckWheelSideStepFlat`（`src/unilab/conf/ppo/task/cyberduck_wheel_side_step_flat/`）：
 
 - 指令只保留 `vy ∈ ±0.08`（vx = wz = 0），`max_iterations: 6000`（MicroDuck 的 swizzle 用 5 万）；
 - 相位奖励 `phase_gait` 权重 1.5 迁到这个任务，轮式 `CyberDuckWalkFlat` 恢复为 `vy = 0` 的
@@ -917,7 +917,7 @@ PPO 4000 iter（从 1499 到 5499），512 env，σ=0.5、entropy 5e-3，保存�
 3. **蹲姿局部最优**：`standing` 是 0.20 m 处的硬门限，`base_height` 二次项在
    0.145 m 的梯度很弱；从倒姿先学会"坐直"后无连续梯度继续伸腿。
 
-v2 配置（`conf/ppo/task/cyberduck_wheel_standup_flat/base.yaml`）：
+v2 配置（`src/unilab/conf/ppo/task/cyberduck_wheel_standup_flat/base.yaml`）：
 
 - `CyberDuckFallenReset` 改为用后端 MuJoCo 模型做 FK：按采样姿态/关节位算出
   最低 geom 到地面的有符号距离，把 root z 精确抬到 `ground_clearance=0.003`；

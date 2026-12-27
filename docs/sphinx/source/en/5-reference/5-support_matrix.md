@@ -100,6 +100,13 @@ Pairing contract (issue #2483, ADR-0019): with a CUDA learner on a non-ROCm Torc
 | PPO (torch) | `go2_joystick_flat` (Go2 joystick) | Tested | Tested | - | Configured | - | - | Configured | - | - | - |
 | PPO (torch) | `g1_walk_flat` (G1 walk flat) | Tested | Tested | - | - | Tested | Registered | - | Configured | Registered | Registered |
 | PPO (torch) | `g1_motion_tracking` (G1 motion tracking) | Tested | Tested | Registered | - | Registered | Registered | - | Registered | - | - |
+| PPO (torch) | `cyberduck_leg_stand_flat` (cyberduck leg stand flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_leg_walk_flat` (cyberduck leg walk flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_wheel_drive_flat` (cyberduck wheel drive flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_wheel_roll_flat` (cyberduck wheel roll flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_wheel_side_step_flat` (cyberduck wheel side step flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_wheel_stand_flat` (cyberduck wheel stand flat) | Tested | - | - | - | - | - | - | - | - | - |
+| PPO (torch) | `cyberduck_wheel_standup_flat` (cyberduck wheel standup flat) | Tested | - | - | - | - | - | - | - | - | - |
 | APPO (torch) | `go2_joystick_flat` (Go2 joystick) | Tested | Tested | - | Registered | - | - | Registered | - | - | - |
 | APPO (torch) | `g1_walk_flat` (G1 walk flat) | Tested | Registered | - | - | Registered | Registered | - | Registered | Registered | Registered |
 | APPO (torch) | `g1_motion_tracking` (G1 motion tracking) | Tested | Tested | Registered | - | Registered | Registered | - | Registered | - | - |

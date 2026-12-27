@@ -124,7 +124,11 @@ def test_runtime_env_builds_for_side_step() -> None:
     override = EnvConfigAdapter(cfg, root_dir=ROOT_DIR).build_task_env_cfg_override()
     env = registry.make(_TASK, num_envs=2, sim_backend="mujoco", env_cfg_override=override)
     try:
-        assert env.action_space.shape == (14,)
+        # Side-step is deliberately leg-only: 4 joints per leg plus the two ankle
+        # velocity drives, with the neck/head actuators left uncommanded. The
+        # owner YAML warm-starts from a 10-D standing policy, so 10 is the
+        # contract, not the family-wide 14.
+        assert env.action_space.shape == (10,)
         obs, _ = env.reset()
         assert obs["obs"].shape == (2, 59)
         assert obs["critic"].shape == (2, 62)

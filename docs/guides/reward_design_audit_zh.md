@@ -176,7 +176,7 @@ UniLab 里可以：
 
 - 在 `metrics` 里加自定义 `MetricsManager` term（返回 `(N,)` float32）；
 - 用 `Episode_Termination/<term>` 看失败原因；
-- 用 `eval --render-mode viser` 或 `scripts/play_interactive.py` 做视觉检查；
+- 用 `eval --render-mode viser` 或 `src/unilab/scripts/play_interactive.py` 做视觉检查；
 - 用 held-out 指令（没训练过的 vx/vy/wz）和多种子。
 
 ### L4 因果层：消融、扫描、对抗
@@ -477,7 +477,7 @@ def test_feet_phase_zero_error_is_one(fake_env):
 ### 9.3 从 TensorBoard 读 per-term 占比
 
 ```python
-# scripts/reward_audit.py
+# scripts/reward_audit.py  <!-- doc-check: ignore-path -->
 from collections import defaultdict
 from pathlib import Path
 
@@ -501,11 +501,11 @@ def shares(run_dir: str, step: int) -> dict[str, float]:
     return {tag: abs(v) / total for tag, v in values.items()}
 ```
 
-把上面的代码保存为 `scripts/reward_audit.py`，用法：
+把上面的代码保存为 `scripts/reward_audit.py`（**读者自建的示例脚本**，仓库里没有该文件），用法： <!-- doc-check: ignore-path -->
 
 ```bash
 # APPO / SAC / FlashSAC 的 run（有 reward/<term> 标签）
-uv run python scripts/reward_audit.py logs/flash_sac/G1WalkFlat/<run> --step 100
+uv run scripts/reward_audit.py logs/flash_sac/G1WalkFlat/<run> --step 100  <!-- doc-check: ignore-path -->
 ```
 
 注意：PPO 的 TensorBoard 里没有逐项 `reward/<term>`（只有聚合

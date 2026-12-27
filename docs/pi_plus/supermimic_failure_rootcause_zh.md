@@ -32,7 +32,7 @@
 
 ### `exam_frac`（考试机制）
 
-`src/unilab/tasks/supermimic/manager_terms.py:598` `configure_exam_margin`：
+`src/unilab/tasks/supermimic/manager_terms.py` 第 598 行 `configure_exam_margin`：
 把最后 `exam_frac × num_envs` 个环境划为"考场"，从第 `exam_start_iter` 步开始，
 这些环境**从片段首帧起跑完整片段、不允许提前终止**，用 EMA 策略采集。
 专门用来暴露"看起来活着但跟不上"的策略。

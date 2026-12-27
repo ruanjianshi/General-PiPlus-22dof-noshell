@@ -1,7 +1,7 @@
 # CyberDuck 前滚（Roulade / Forward Roll）任务开发记录
 
 参考官方 `pollen-robotics/microduck_rl` 的 `Mjlab-Roulade-Flat-MicroDuck`
-（`src/mjlab_microduck/tasks/microduck_roulade_env_cfg.py` 与其 `tasks/mdp.py` 的
+（`src/mjlab_microduck/tasks/microduck_roulade_env_cfg.py` 与其 `tasks/mdp.py` 的 <!-- doc-check: ignore-path -->
 roulade 段落，attempt 3 / run 5），移植到 UniLab Manager runtime 与 CyberDuck
 V2 的共享 59/62 观测 + 14 维动作契约。
 
@@ -486,7 +486,7 @@ uv run train --algo ppo --task cyberduck_wheel_roll_flat --sim mujoco
   新跑结果至少检查 nominal seeds1/2/3 与 postroll soupv2，确认 `ok=1.00` 和 `home_success≈0.94–0.95` 后再导出部署包。
 - 可选重建 warmstart（若 `roll_repro/warmstart_single_model0.pt` 丢失）：
 ```bash
-uv run python scripts/build_cyberduck_roll_warmstart.py \
+uv run scripts/build_cyberduck_roll_warmstart.py \
   --base logs/rsl_rl_ppo/CyberDuckWheelRollFlat/2026-12-19_12-50-20_mujoco/model_7600.pt \
   --out logs/rsl_rl_ppo/CyberDuckWheelRollFlat/roll_repro/warmstart_single_model0.pt
 ```
