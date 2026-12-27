@@ -2,7 +2,8 @@
 # HighTorque Mini Pi Plus SuperMimic task: analytic MDP and world-model contract.
 # Ported from Motphys/Uni-SuperMimic (Apache-2.0); robot = pi_plus (22 DoF:
 # 20 limb joints + head_yaw/head_pitch; wrists fixed),
-# reference motions = src/unilab/assets/motions/pi_plus/csv (117 clips, 30 Hz).
+# reference motions = src/unilab/assets/motions/pi_plus/csv (447 clips: 444 at
+# 30 Hz, 3 at 50 Hz; per-clip source fps comes from the library manifest).
 #
 # 动作 / 观测契约（SuperMimic 是多段参考动作共用一个策略，不是离散技能切换）：
 #   action (22) = 全部 22 个关节的位置动作（顺序 = entities.robot.joint_names /
@@ -22,8 +23,9 @@
 #                      q(22) + qd*0.1(22)；框定“接下来该跟哪段动作”，因此不需要
 #                     离散 skill id。参考动作 CSV 的 head_yaw/head_pitch 补 0。
 #   context xi (26) = [摩擦缩放(1), 关节偏置(22), 基座 CoM 偏置(3)]
-#   参考动作混合方式：commands.motion.motion_files 的 117 段动作是一套动作库
-#   （AMP 35 + GMR LAFAN1 77 + BeyondMimic 5）；
+#   参考动作混合方式：commands.motion.motion_files 的 447 段动作是一套动作库
+#   （GMR LAFAN1 77 + AMP/旧 BeyondMimic 35 + 风格库 181 + supermimic 82 +
+#   blinkmimic 52 + 其余 retarget/zh 20）；
 #   reset 时按 1 秒 bin 的回报 EMA 自适应采样 (clip, frame)，每个 env 跟踪自己的
 #   帧号 f（aux 张量），跑到 clip_end / 硬终止 / 500 步后重置并重新采样。奖励只有
 #   一个逐帧跟踪奖励（reward.tracking -> MDP.reward），不按技能分支。
@@ -115,6 +117,10 @@ env:
       # torch.compile of the step-path MDP functions (enable on CUDA hosts).
       compile: false
       gamma: 0.99
+      # 30 Hz is the fallback for clips with no manifest entry. The 447-clip
+      # manifest overrides it per clip from the CSV's frame count and duration
+      # (444 clips are 30 Hz, 3 are 50 Hz), so the 50 Hz clips keep their real
+      # duration instead of being stretched to 1/0.6 of it.
       src_fps: 30.0
       reset_noise: true
       max_episode_steps: 500
@@ -134,12 +140,14 @@ env:
       speed_scale: 1.5
       speed_bodies: [3, 6, 9, 12]
       resampling_time_range: [1.0e9, 1.0e9]
-      # 混合技能参考动作库（117 段，30 Hz，27 列 CSV：root xyz + quat xyzw +
+      # 混合技能参考动作库（447 段，27 列 CSV：root xyz + quat xyzw +
       # 20 关节）。含平地行走/跑/转向、跌倒起身（lafan1_fallAndGetUp* /
       # ground*）、跳跃（jumps*）、舞蹈（dance*/bm_dance*）、格斗、功夫
       # （bm_kungfu）、踢球（bm_*kick*）等。所有片段共用同一 action/obs/goal
-      # 契约；采样器按 bin 自适应选 (clip, frame)，单个 episode 只在一条片段内
-      # 推进到 clip_end。
+      # 契约；采样器按 1 秒 bin 自适应选 (clip, frame)，单个 episode 只在一条
+      # 片段内推进到 clip_end。bin 采样按"时长"而非"段数"分权，所以 181 段但
+      # 平均仅 3.9 bin 的风格库只占 2.67% 起始 bin，不需要 UFO 那种 per-clip
+      # 降权；详见 docs/pi_plus/supermimic_pi_plus_zh.md 第 3.1 节。
       motion_files:
         # 447 clips: AMP + GMR LAFAN1 + BeyondMimic + extra retargets + style library
         # + supermimic (82 full-length/mirror) + blinkmimic71 (52 kicks/punches).

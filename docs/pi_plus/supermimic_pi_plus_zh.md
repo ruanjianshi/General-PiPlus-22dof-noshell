@@ -33,7 +33,7 @@ src/unilab/scripts/train_supermimic.py      # Hydra 训练入口（CLI 自动发
 src/unilab/conf/supermimic/
 ├── config.yaml                             # 算法/训练配置
 └── task/pi_plus_supermimic/
-    ├── base.yaml                           # 场景、观测、动作、奖励、终止与 117 段动作列表
+    ├── base.yaml                           # 场景、观测、动作、奖励、终止与 447 段动作列表
     ├── mujoco.yaml                         # 本机已验证
     ├── mjwarp.yaml                         # GPU 后端配置（含 autoreset_cuda_graph）
     └── motrix.yaml                         # 配置占位（未在本机验证）
@@ -59,7 +59,7 @@ architectures.py / sim2sim.py`）被改写为 pi_plus 版本。
 | 默认姿态 | keyframe `stand` | keyframe `home`（AMP 训练初态，`default_q` 来自该 keyframe） |
 | 仿真步长 | sim_dt 0.005 | **sim_dt 0.002**（ctrl_dt 仍为 0.02，10 substeps） |
 | action scale | `0.25·effort/kp(armature)` | `0.25 × effort / kp`：腿 0.0625、踝 0.0833、臂 0.1667（kp 80/60/30，effort 20 Nm），头 0.25×3/10 = **0.075**（kp 10, effort 3 Nm） |
-| 运动库 | 40 段 LAFAN1 CSV（36 列） | **117 段** pi_plus CSV（29 列，22 关节含头部 0/0），来自 `assets/motions/pi_plus/csv`（AMP 35 + GMR LAFAN1 77 + BeyondMimic 5） |
+| 运动库 | 40 段 LAFAN1 CSV（36 列） | **447 段** pi_plus CSV（29 列，22 关节含头部 0/0），来自 `assets/motions/pi_plus/csv`（LAFAN1 77 + 旧 AMP/BeyondMimic 35 + 风格库 181 + supermimic 82 + blinkmimic 52 + 其余 20；见第 3.1 节） |
 
 运动学实现修正：`PiPlusKinematics` 与 G1 版的关键区别是包含**无关节的固定
 body**（`l_wrist_link` / `r_wrist_link` 焊在肘部），否则跟踪 body 中的手腕会缺失；
@@ -114,6 +114,57 @@ uv run train --algo supermimic --task pi_plus_supermimic --sim mujoco \
 - 策略架构 `algo.policy_type=mlp|joint`（`joint` 为 Joint Attention 策略，
   需 `env.commands.motion.goal_frames` 存在；本移植未单独跑 joint 训练，仅保留
   架构注册与形状推断）。
+
+### 3.1 447 段动作库的现实（b7c5fef 之后）
+
+`base.yaml` 的 `motion_files` 现在与 `assets/motions/pi_plus/manifest.json`
+逐项一致，共 **447 段**（1,300,754 个 50 Hz 帧 ≈ 433.6 分钟，26,255 个 1 秒 bin）。
+分组（按 `manifest.json` 的 `source_project` 判定，与 UFO 的
+`motion_metadata.motion_source_group` 同源）：
+
+| 组 | 段数 | bin 数 | 起始 bin 占比 | 每关节幅度均值（rad） |
+|---|---:|---:|---:|---:|
+| supermimic（`sm_original__*` + `sm_mirror__*`） | 82 | 17,660 | 67.3% | 0.299 |
+| blinkmimic（踢/打/鹅步） | 52 | 4,867 | 18.5% | 0.217 |
+| lafan1 | 77 | 2,618 | 10.0% | 0.277 |
+| style_library（`sl_*`，8 风格 × 12 方向） | 181 | 700 | 2.7% | 0.072 |
+| 其余（other / zh / beyondmimic_old / gmr_extra） | 55 | 410 | 1.6% | 0.13–0.22 |
+
+**逐 clip 源帧率（已接线）。** `MotionLib` 把每段动作从源帧率重采样到 50 Hz。
+manifest 里 444 段是 30 Hz，3 段是 50 Hz：
+
+| clip | 源帧数 | 真实时长 | 修复前（按 30 Hz） | 修复后 |
+|---|---:|---:|---:|---:|
+| `bm_fall_and_recover` | 641 | 12.8 s | 1,067 帧 / 21.3 s | 641 帧 / 12.8 s |
+| `bm_getup_prone` | 286 | 5.7 s | 476 帧 / 9.5 s | 286 帧 / 5.7 s |
+| `bm_getup_supine` | 406 | 8.1 s | 676 帧 / 13.5 s | 406 帧 / 8.1 s |
+
+`bm_fall_and_recover` 是 manifest 中第二长的片段，所以这 3 段被拉长 1.67 倍
+会实实在在污染起身类奖励。修复前它们贡献 87 个 bin（占 0.33%）且速度只有
+真实值的 0.60 倍；修复后 28 个 bin（0.11%）。`src_fps: 30.0` 仍是 manifest
+无语料时的兜底值。
+
+解析直接复用 UFO 的 stdlib-only 叶子
+`unilab.tasks.UFO.motion_metadata.motion_source_fps_map`（一次跨任务包 import；
+UFO 侧已有 5 个模块反向依赖 supermimic，故不新增环）。这是已知债务：
+该 helper 应迁到 `tasks/` 层的中立模块，本次未做。
+
+**bin 级采样权重：不加。** UFO 的 181 段风格库在那边占 40.5% episode 并被降权
+到 0.26，原因是 UFO **按 clip 均匀**采样——风格库段多即占量。SuperMimic 的
+机制不同：它按 **1 秒 bin** 采样（`start_bin_probabilities` /
+`sample_start_frames`），bin 数正比于时长而非段数。风格库 181 段平均只有
+3.9 个 bin（161/181 段 ≤ 2 bin，全库最短），所以它只占 **2.67%** 起始 bin，
+反而是**全库占比最低**的组；高幅度 supermimic/lafan1 合计占 77%。
+
+按实际步数加权（起始 bin 一直跑到 clip_end 或 500 步上限）时风格库升到
+1.62%，仍远低于其 40.5% 的 clip 占比。低幅度污染也没有出现：
+采样加权幅度 **0.283 rad**，`amp<0.08` 的 episode 起点只占 **0.82%**
+（UFO 那边被降权前是 40.5%）。再叠加 `0.26` 的 bin 权重只会把风格库压到
+0.71% start share、把采样加权幅度从 0.2827 抬到 0.2847（+0.7%），代价却是
+8 种走路/跑步风格几乎消失。因此**保持 bin-uniform 采样不变**，也没有引入
+`clip_weight_by_group` 的等价物。若以后实验确实需要压低风格库，正确的落点是
+`start_bin_probabilities` 的返回上乘一个 per-bin 权重，而不是抄 UFO 的
+per-clip 机制。
 
 
 ## 4. 验证、评估与渲染
@@ -172,15 +223,15 @@ PYTHONPATH=src uv run --no-sync python -m unilab.tasks.supermimic.evaluate \
 
 ### 4.4 本机实测
 
-参考动作已扩充为 117 段（AMP 35 + BeyondMimic GMR LAFAN1 77 段 + BeyondMimic source NPZ 5 段），含跌倒起身 `lafan1_fallAndGetUp*` / `lafan1_ground*`、跳跃 `lafan1_jumps*`、舞蹈 `*dance*`、功夫 `bm_kungfu`、踢球 `bm_*kick*` 等；转换与地面修正细节见 `docs/pi_plus/pi_plus_asset_zh.md` 第 6 节。
+参考动作已扩充为 447 段（分组与占比见第 3.1 节），含跌倒起身 `lafan1_fallAndGetUp*` / `lafan1_ground*` / `bm_*getup*`、跳跃 `lafan1_jumps*`、舞蹈 `*dance*`、功夫 `bm_kungfu`、踢球 `bm_*kick*`、blinkmimic 踢打与风格库 8 风格 × 12 方向；转换与地面修正细节见 `docs/pi_plus/pi_plus_asset_zh.md` 第 6 节。
 
 在 `.venv`（Python 3.13 / mujoco 4.1 / mjbatch 0.3.5）与 CPU 上：
 
 - 单轮训练 + 评估：`tests/tasks/test_supermimic_pi_plus.py` 6 项全部通过
   （含 learner 训练 1 轮后调用 `evaluate` 返回 `norm_return` 与
   `per_clip={walk, stand}`，以及 `render_comparison` 生成 MP4）；
-- CLI `eval` 对 1 轮 smoke checkpoint 评估成功（117 段动作库，
-  `norm_return=0.5780`，4 个失败 clip 为 `zh_new_*`）；
+- CLI `eval` 对 1 轮 smoke checkpoint 评估成功（117 段动作库时的结果，
+  `norm_return=0.5780`，4 个失败 clip 为 `zh_new_*`；447 段库尚未重跑评估）；
 - render 生成 `walk` 片段对照 MP4（15 帧 @480x320 实测通过）；
 - viser 会话 `reset/advance/physics_state` 接口实测通过（未在本机启动浏览器）。
 
@@ -193,8 +244,8 @@ PYTHONPATH=src uv run --no-sync python -m unilab.tasks.supermimic.evaluate \
   记录、learner 1 轮 CPU 训练生成检查点并调用 `evaluate`、参考 ghost
   对照视频渲染）。
 - CLI：`train --algo supermimic --task pi_plus_supermimic --sim mujoco --cfg job`
-  正常组合配置；实际 1 轮 CPU 训练（117 段运动库全量加载）通过并写出
-  `ckpt_000001.pt`。
+  正常组合配置；实际 1 轮 CPU 训练（447 段运动库全量加载，26,255 bin）
+  通过并写出 `ckpt_000001.pt`。
 - 环境初始化与 step：`s`(2,57)、`xi`(2,26)、`a_prev`(2,22)、`f`、
   `ep_step` 及 transition 的 `s/s1/a/r/done/term/...` 形状正确，动作目标与
   `home` 姿态一致。
@@ -203,7 +254,10 @@ PYTHONPATH=src uv run --no-sync python -m unilab.tasks.supermimic.evaluate \
 
 - `data/boneseed.py`（BONES-SEED 120fps → 50Hz 数据管线）与
   `tools/prepare_*` 资产工具；pi_plus 目前直接使用
-  `assets/motions/pi_plus/csv` 的 117 段参考动作（AMP 35 + BeyondMimic 82）。
+  `assets/motions/pi_plus/csv` 的 447 段参考动作（见第 3.1 节）。
+- `unilab.tasks.UFO.motion_metadata` 仍是 pi_plus manifest 解析的所有者；
+  SuperMimic 为逐 clip 源帧率直接 import 该 stdlib-only 叶子。该 helper 应
+  迁到 `tasks/` 层的中立模块（已知债务，本次未做）。
 - `motrix` / `mjwarp` 配置仅按上游结构生成，本机未验证；mjwarp 需 Linux CUDA。
 - `env.commands.motion.compile` 在本移植默认 `false`（上游默认 true）；
   torch.compile 的 step-path 函数在 CUDA Linux 上可改为 `true`。

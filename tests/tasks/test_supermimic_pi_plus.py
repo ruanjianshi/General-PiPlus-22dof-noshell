@@ -279,6 +279,105 @@ def test_base_yaml_lists_every_reference_clip() -> None:
     configured = [Path(item).stem for item in cfg.env.commands.motion.motion_files]
     assert configured == [item["name"] for item in manifest["clips"]]
     assert len(configured) == len(manifest["clips"])
-    # The library baseline is 117 (35 AMP + 77 GMR LAFAN1 + 5 BeyondMimic) plus
-    # the locally promoted get-up/fall clips; guard against accidental drops.
+    # The 447-clip library (before b7c5fef it was 117: 35 AMP + 77 GMR LAFAN1
+    # + 5 BeyondMimic). Guard against accidental drops, not exact counts.
     assert len(configured) >= 117
+
+
+def test_supermimic_command_resolves_per_clip_source_fps() -> None:
+    """The 3 x 50 Hz clips must load at their real duration, not 30 Hz's.
+
+    ``MotionLib`` resamples every clip from ``source_fps`` to 50 Hz. The 447-clip
+    manifest stores 444 clips at 30 Hz and three at 50 Hz; without the per-clip
+    map those three play at 0.6x speed (fps 30 / fps 50) and run 1.67x too long.
+    This pins the wiring, not the manifest contents: it derives the expected
+    frame count from the same metadata the command reads.
+    """
+    from unilab.tasks.supermimic.kinematics import PiPlusKinematics
+    from unilab.tasks.supermimic.motion import MotionLib
+    from unilab.tasks.motion_manifest import motion_source_fps_map
+
+    manifest_path = ROOT / "src/unilab/assets/motions/pi_plus/manifest.json"
+    if not manifest_path.is_file():
+        pytest.skip("pi_plus reference motions are not staged locally")
+    import json
+    import math
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    library = manifest_path.parent
+    clips = {item["name"]: item for item in manifest["clips"]}
+    csv_path = {name: library / item["csv"] for name, item in clips.items()}
+    fps_by_name = motion_source_fps_map([str(csv_path[item["name"]]) for item in manifest["clips"]])
+    # The shipped library mixes 30 Hz and 50 Hz masters; the fallback can only be
+    # right for one of them, which is why the map has to exist at all.
+    # (frames - 1) / duration round-trips to 30.0 +- 4e-15, so compare with a
+    # tolerance that is about timing, not float noise.
+    non_30hz = sorted(name for name, fps in fps_by_name.items() if abs(fps - 30.0) > 1e-3)
+    assert non_30hz, "manifest has no non-30 Hz clip; the wiring test would be vacuous"
+    assert all(fps_by_name[name] > 30.0 for name in non_30hz)
+
+    files = [str(csv_path[name]) for name in non_30hz]
+    kin = PiPlusKinematics(str(ROBOT_XML), "cpu")
+    fixed = MotionLib(files, kin, "cpu", source_fps_by_name=fps_by_name)
+    stale = MotionLib(files, kin, "cpu")  # src_fps defaults to 30.0
+
+    for index, name in enumerate(non_30hz):
+        item = clips[name]
+        expected_frames = math.floor((item["source_frames"] - 1) / fps_by_name[name] / 0.02) + 1
+        assert int(fixed.clip_len[index]) == expected_frames, name
+        # Unwired, a faster master plays slow and the clip runs long.
+        assert int(stale.clip_len[index]) > int(fixed.clip_len[index]), name
+
+
+@needs_mujoco
+@needs_assets
+def test_supermimic_env_loads_per_clip_source_fps_through_the_command() -> None:
+    """End-to-end: the command, not just ``MotionLib``, resolves the per-clip fps.
+
+    ``MotionLib`` grew ``source_fps_by_name`` in b7c5fef but ``SuperMimicCommand``
+    kept constructing it without a map, so the library's 50 Hz clips were
+    resampled as if they were 30 Hz. This builds a real env over those clips and
+    reads the command's own clip lengths.
+    """
+    import json
+    import math
+
+    from unilab.base.config_adapter import EnvConfigAdapter, create_env
+    from unilab.tasks.motion_manifest import motion_source_fps_map
+    from unilab.training import ensure_registries
+
+    manifest_path = ROOT / "src/unilab/assets/motions/pi_plus/manifest.json"
+    if not manifest_path.is_file():
+        pytest.skip("pi_plus reference motions are not staged locally")
+    library = manifest_path.parent
+    clips = json.loads(manifest_path.read_text(encoding="utf-8"))["clips"]
+    csv_path = {item["name"]: library / item["csv"] for item in clips}
+    fps_by_name = motion_source_fps_map([str(csv_path[item["name"]]) for item in clips])
+    # The manifest's (frames - 1) / duration round-trips to 30.0 +- 4e-15 for
+    # most clips, so "faster than 30 Hz" needs a real tolerance.
+    fast = sorted(name for name, fps in fps_by_name.items() if fps > 30.0 + 1e-3)
+    if not fast:
+        pytest.skip("manifest has no non-30 Hz clip")
+
+    ensure_registries()
+    cfg = _compose_cfg()
+    OmegaConf.update(
+        cfg,
+        "env.commands.motion.motion_files",
+        [str(csv_path[name]) for name in fast],
+        merge=False,
+    )
+    override = EnvConfigAdapter(cfg, root_dir=ROOT).build_task_env_cfg_override()
+    env = create_env(cfg, num_envs=2, env_cfg_override=override)
+    try:
+        motion = env.command_manager.get_term("motion").motion
+        by_name = dict(zip(motion.names, motion.clip_len.tolist(), strict=True))
+        for name in fast:
+            source_frames = next(c["source_frames"] for c in clips if c["name"] == name)
+            expected = math.floor((source_frames - 1) / fps_by_name[name] / 0.02) + 1
+            assert by_name[name] == expected, name
+            at_30hz = math.floor((source_frames - 1) / 30.0 / 0.02) + 1
+            assert at_30hz > expected, name
+    finally:
+        env.close()
+        env.backend.close()

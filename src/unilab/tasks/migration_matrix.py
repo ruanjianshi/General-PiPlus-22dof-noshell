@@ -49,6 +49,10 @@ _CYBERDUCK_TASKS = frozenset(
         "CyberDuckWheelSideStepFlat",
         "CyberDuckWheelStandUpFlat",
         "CyberDuckWheelRollFlat",
+        # Footed variant (separate asset and a 61/64 obs, 14-position-action
+        # contract; not interchangeable with the wheeled checkpoints).
+        "CyberDuckLegStandFlat",
+        "CyberDuckLegWalkFlat",
     }
 )
 

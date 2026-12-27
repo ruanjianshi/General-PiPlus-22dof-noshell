@@ -9,7 +9,7 @@
 - **CyberDuck** 鸭形双足家族：`cyberduck-wheel` 运动/技能任务（站立、驱动、侧移、
   跌倒起身、前滚），包含 PPO 训练与 ONNX 部署包；以及仅资产入库的
   `cyberduck-leg` 足式型号；
-- **高擎 Mini Pi Plus（pi_plus）** 22-DOF 人形机器人资产与 117 段参考动作库；
+- **高擎 Mini Pi Plus（pi_plus）** 22-DOF 人形机器人资产与 447 段参考动作库；
 - **SuperMimic**（`PiPlusSuperMimic`）世界模型引导的模仿学习训练、评估与渲染；
 - **UFO**（`PiPlusUFO`）多设计行为基础模型移植：FB-CPR-Aux、TeCH、
   I-BFM LOGO 以及 P-BFM 组件。
@@ -25,7 +25,7 @@
 | `src/unilab/tasks/supermimic/` | SuperMimic 模型、learner、评估与渲染 |
 | `src/unilab/tasks/UFO/` | UFO 共享核心与 `algorithms/{fb_cpr_aux,tech,ibfm,pbfm}.py` |
 | `src/unilab/assets/robots/` | CyberDuck（`cyberduck-wheel`、`cyberduck-leg`）与 pi_plus 的 XML/URDF 资产（大网格文件本地保存，已 gitignore） |
-| `src/unilab/assets/motions/` | 参考动作：117 段 `pi_plus` 清单 + `cyberduck-wheel` roulade 片段（大批数据本地保存，已 gitignore） |
+| `src/unilab/assets/motions/` | 参考动作：447 段 `pi_plus` 清单 + `cyberduck-wheel` roulade 片段（大批数据本地保存，已 gitignore） |
 | `src/unilab/conf/ppo/task/cyberduck_*` | CyberDuck Hydra 任务配置 |
 | `src/unilab/conf/supermimic/` | SuperMimic 算法与 `pi_plus_supermimic` 任务配置 |
 | `src/unilab/conf/ufo/` | UFO 算法与 `pi_plus_ufo` 任务配置 |
@@ -76,8 +76,9 @@ uv run train --algo ppo --task cyberduck_wheel_standup_flat --sim mujoco
 ### pi_plus 与 SuperMimic
 
 `pi_plus` 为高擎 Mini Pi Plus 22-DOF 人形机器人（20 个四肢关节 +
-`head_yaw`/`head_pitch`，手腕固定）。参考动作库共 117 段（AMP 35 段、
-GMR LAFAN1 77 段、BeyondMimic 5 段）。
+`head_yaw`/`head_pitch`，手腕固定）。参考动作库共 447 段（433.6 分钟）：AMP 35 段、GMR LAFAN1 77 段、BeyondMimic
+源动作 5 段、SuperMimic 全长录制 82 段（含 82 段镜像）、BlinkMimic 踢腿/出拳
+52 段、风格库 181 段，以及本地重定向补充片段。
 
 - 资产与转换说明：[docs/pi_plus/pi_plus_asset_zh.md](docs/pi_plus/pi_plus_asset_zh.md)
 - SuperMimic 任务、训练/评估/渲染：[docs/pi_plus/supermimic_pi_plus_zh.md](docs/pi_plus/supermimic_pi_plus_zh.md)

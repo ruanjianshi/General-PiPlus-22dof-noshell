@@ -10,7 +10,7 @@ used in this project:
 - **CyberDuck** duck-biped family: `cyberduck-wheel` locomotion / skill tasks
   (stand, drive, side-step, stand-up, forward roll) with PPO training and ONNX
   deployment packages, plus the asset-only `cyberduck-leg` footed variant;
-- **HighTorque Mini Pi Plus (pi_plus)** 22-DOF humanoid asset and 117-clip
+- **HighTorque Mini Pi Plus (pi_plus)** 22-DOF humanoid asset and 447-clip
   reference-motion library;
 - **SuperMimic** (`PiPlusSuperMimic`) world-model-guided imitation training,
   evaluation, and rendering;
@@ -28,7 +28,7 @@ All local deployment packages include preview videos under `deploy/`.
 | `src/unilab/tasks/supermimic/` | Vendored SuperMimic models, learner, evaluation, and rendering |
 | `src/unilab/tasks/UFO/` | UFO shared core and `algorithms/{fb_cpr_aux,tech,ibfm,pbfm}.py` |
 | `src/unilab/assets/robots/` | CyberDuck (`cyberduck-wheel`, `cyberduck-leg`) and pi_plus robot XML/URDF assets (large meshes are local, gitignored) |
-| `src/unilab/assets/motions/` | Reference motions: 117-clip `pi_plus` manifest plus `cyberduck-wheel` roulade clips (bulk data is local, gitignored) |
+| `src/unilab/assets/motions/` | Reference motions: 447-clip `pi_plus` manifest plus `cyberduck-wheel` roulade clips (bulk data is local, gitignored) |
 | `src/unilab/conf/ppo/task/cyberduck_*` | CyberDuck Hydra task configs |
 | `src/unilab/conf/supermimic/` | SuperMimic algorithm and `pi_plus_supermimic` task configs |
 | `src/unilab/conf/ufo/` | UFO algorithm and `pi_plus_ufo` task configs |
@@ -76,8 +76,10 @@ and the per-task training records under [docs/cyberduck/](docs/cyberduck/).
 ### pi_plus + SuperMimic
 
 `pi_plus` is a 22-DOF HighTorque Mini Pi Plus humanoid (20 limb joints plus
-head yaw/pitch, wrists fixed). The reference-motion library contains 117 clips
-(35 AMP, 77 GMR LAFAN1, 5 BeyondMimic source clips).
+head yaw/pitch, wrists fixed). The reference-motion library contains 447 clips (433.6 min): 35 AMP, 77 GMR
+LAFAN1, 5 BeyondMimic source clips, 82 full-length SuperMimic recordings (+82
+mirrors), 52 BlinkMimic kick/punch clips, a 181-clip style library, and locally
+retargeted extras.
 
 - Asset and conversion details: [docs/pi_plus/pi_plus_asset_zh.md](docs/pi_plus/pi_plus_asset_zh.md)
 - SuperMimic task, training/eval, rendering: [docs/pi_plus/supermimic_pi_plus_zh.md](docs/pi_plus/supermimic_pi_plus_zh.md)

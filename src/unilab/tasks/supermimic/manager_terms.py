@@ -23,6 +23,12 @@ from unilab.managers import (
     ManagerTermBase,
     SceneEntityCfg,
 )
+
+# Per-clip source fps comes from the shared pi_plus motion manifest, whose
+# parsing lives in the tasks-level leaf both pi_plus tasks use. Importing it
+# from here keeps SuperMimic free of a dependency on the sibling UFO task
+# package (UFO already depends on this one).
+from unilab.tasks.motion_manifest import motion_source_fps_map
 from unilab.tasks.supermimic.contracts.codec import (
     FloatingBaseCodec,
     FloatingBaseState,
@@ -329,7 +335,13 @@ class SuperMimicCommand(CommandTerm):
             raise ValueError("SuperMimic requires the pi_plus natural joint order")
         device = self._device
         self.kin = PiPlusKinematics(cfg.mjcf_path, device)
-        self.motion = MotionLib(cfg.motion_files, self.kin, device, src_fps=cfg.src_fps)
+        self.motion = MotionLib(
+            cfg.motion_files,
+            self.kin,
+            device,
+            src_fps=cfg.src_fps,
+            source_fps_by_name=motion_source_fps_map(cfg.motion_files),
+        )
         self.default_q = self.robot.data.default_joint_pos(device).clone()
         if self.default_q.shape != (self.num_envs, NUM_J):
             raise ValueError(

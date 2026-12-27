@@ -93,8 +93,8 @@ armature 以及碰撞几何逐项一致（21 个非头 body 不变；头部改�
 
 ## 6. 参考姿态资产（参考动作库）
 
-为后续 motion tracking / SuperMimic 训练，已把两处来源的参考动作转换为两套格式，
-共 **117 段**：
+为后续 motion tracking / SuperMimic 训练，已把多处来源的参考动作转换为两套格式，
+共 **447 段（433.6 分钟）**。最初的 117 段来自两处来源：
 
 - AMP 项目 `legged_lab/envs/pi_plus/datasets*/motion_visualization/*_play.txt`：35 段；
 - BeyondMimic 项目 `GMR/RetargetData/lafan1/csv/pi_plus`（77 段 LAFAN1 重定向：
@@ -104,7 +104,7 @@ armature 以及碰撞几何逐项一致（21 个非头 body 不变；头部改�
 
 ```text
 src/unilab/assets/motions/pi_plus/
-├── manifest.json       # 117 段 clip 的元数据（来源、帧数、时长、位移、yaw、地面修正等）
+├── manifest.json       # 447 段 clip 的元数据（来源、帧数、时长、位移、yaw、地面修正等）
 ├── csv/<clip>.csv      # 30 Hz，29 列：root_pos(3) + root_quat_xyzw(4) + joint_pos(22)
 └── npz/<clip>.npz      # 50 Hz，UniLab MotionLoader 格式（22 关节 + 26 body 全身 FK）
 ```
@@ -140,7 +140,9 @@ uv run --extra mujoco scripts/motion/beyondmimic_pi_plus_to_reference.py \
 校验：用移植的 `pi_plus.xml` 做前向运动学，与 53:65 末端位置最大误差
 < 0.4 mm；root 高度（约 0.36 m）与 `home` keyframe 一致。
 
-### 6.2 Clip 清单（共 117 段 = AMP 35 + lafan1_* 77 + bm_* 5）
+### 6.2 Clip 清单
+
+**最初 117 段**（AMP 35 + lafan1_* 77 + bm_* 5，即下列清单）：
 
 - 英文长演示（`datasets_scale`，与 `datasets`/`datasets_scale1` 内容相同）11 段：
   `walk, walk_back, walk_left, walk_right, run, run_left, run_right, turn_left,
@@ -186,7 +188,8 @@ uv run --extra mujoco scripts/motion/beyondmimic_pi_plus_to_reference.py \
 ### 6.3 两种格式
 
 **CSV（SuperMimic 原生输入，30 fps）**
-每行 29 个数字、无表头：`root_xyz(3), root_quat_xyzw(4), joints(22)`（20 个肢体关节 + `head_yaw, head_pitch`，117 段参考动作的头部两列均为 0），与
+每行 29 个数字、无表头：`root_xyz(3), root_quat_xyzw(4), joints(22)`（20 个肢体关节 + `head_yaw, head_pitch`；最初 117 段参考动作的头部两列均为 0，
+后续 supermimic 与 style 库片段带真实头部运动），与
 SuperMimic `MotionLib` 的 CSV 约定一致（G1 是 36 列，pi_plus 为 29 列）。
 接入 pi_plus 的 SuperMimic 任务时需同步调整：`_load_csv` 的列宽检查、
 `G1_JOINT_NAMES`/`TRACKED_BODIES`/运动学实现替换为 pi_plus；`src_fps=30`，
@@ -217,10 +220,11 @@ l/r_ankle_roll_link, l/r_shoulder_roll_link, l/r_elbow_link, l/r_wrist_link`。
   （5°，`runfast_60s`）；这是上游参考动作的特性，转换未修改原始轨迹。
 - 上游 `docs/RL从零构建指南.md` 中“65 列 = 52 维 + 多 13 维 root 状态”的描述
   与帧实际布局不完全一致；脚本按逐列验证后的 65 列布局解析。
-- 全部 117 段已通过校验：CSV 29 列、四元数单位长、头部两列为 0；NPZ (N,22)/(N,26) 有限、
+- 最初的 117 段已通过校验：CSV 29 列、四元数单位长、头部两列为 0；NPZ (N,22)/(N,26) 有限、
   world 行为零；GMR 修正后最低碰撞点 min≈0、无穿地，`bm_*` 与 AMP 保持源数据
   的小幅穿地（≤6 cm）；GMR/BM 关节均在 pi_plus 限位内（GMR 经 0.07 rad 内裁剪）。
-- 当前 motions/pi_plus 总计约 80 MB（CSV 约 9 MB + 压缩 NPZ 约 71 MB），均在
-  `.gitignore` 中；SuperMimic `base.yaml` 的 `motion_files` 已列出全部 117 段，
+- 当前 motions/pi_plus 共 447 段：CSV 约 259 MB（npz 仅覆盖最初的 117 段，约 73 MB），
+  均在 `.gitignore` 中；SuperMimic 与 UFO 的 `base.yaml` 的 `motion_files` 均列出全部
+  447 段，
   `manifest.json` 新增 `extra_sources` 与 `source_project` / `ground_correction`
   / `joint_clamp_max_rad` 元数据。

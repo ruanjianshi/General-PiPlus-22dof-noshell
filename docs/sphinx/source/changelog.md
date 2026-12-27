@@ -117,6 +117,34 @@ PyPI 版本变更与未发布变更；发布日期采用 PyPI 上传日期。完
   循环取值（与非 margin 轮转路径一致），行数不超过片段数时仍保持每片段至多一个考场。
   回归测试见 `tests/tasks/test_supermimic_exams.py`。
 
+- SuperMimic now resolves each reference clip's source fps from the pi_plus
+  motion manifest instead of resampling the whole library at the single
+  `env.commands.motion.src_fps` fallback. Of the 447 shipped clips, 444 are
+  30 Hz masters and three (`bm_fall_and_recover`, `bm_getup_prone`,
+  `bm_getup_supine`) are 50 Hz; those three were being stretched to 1.67x their
+  real duration (e.g. `bm_fall_and_recover` loaded as 21.3 s instead of 12.8 s)
+  at 0.6x speed. `SuperMimicCommand` now passes
+  `motion_source_fps_map(cfg.motion_files)` into `MotionLib`, importing only the
+  stdlib-only leaf `unilab.tasks.UFO.motion_metadata` that already owns the
+  manifest parsing. Reset sampling is unchanged: it draws one-second bins, so
+  bin mass follows clip duration rather than clip count, and the 181-clip style
+  library is only 2.67% of episode starts (~1.6% of environment steps) rather
+  than the 40.5% that motivated UFO's per-clip down-weight. The amplitude mean
+  under sampling is 0.283 rad and sub-0.08-rad starts are 0.82% of episodes, so
+  no bin weight was added. Covered by two new tests in
+  `tests/tasks/test_supermimic_pi_plus.py`.
+  修复 SuperMimic 未按片段解析源帧率的问题：整个动作库此前都按单一
+  `env.commands.motion.src_fps` 兜底值（30 Hz）重采样。447 段中 444 段是 30 Hz，
+  另有 3 段（`bm_fall_and_recover`、`bm_getup_prone`、`bm_getup_supine`）是
+  50 Hz，被拉长到真实时长的 1.67 倍（例如 `bm_fall_and_recover` 由 12.8 s 变成
+  21.3 s）且速度只有 0.6 倍。现在 `SuperMimicCommand` 把
+  `motion_source_fps_map(cfg.motion_files)` 传给 `MotionLib`，只 import 早已拥有
+  manifest 解析的 stdlib-only 叶子 `unilab.tasks.UFO.motion_metadata`。重置采样
+  保持不变：按 1 秒 bin 抽样，bin 权重随时长而非段数增长，181 段风格库只占
+  2.67% 的 episode 起点（按实际步数约 1.6%），远低于 UFO 中促使其做 per-clip
+  降权的 40.5%；采样加权幅度 0.283 rad，`amp<0.08` 的起点仅 0.82%，故未新增
+  bin 权重。回归测试见 `tests/tasks/test_supermimic_pi_plus.py`。
+
 ## 1.6.6 (2026-12-03)
 
 ### Added / 新增

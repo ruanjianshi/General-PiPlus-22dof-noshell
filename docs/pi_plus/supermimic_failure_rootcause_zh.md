@@ -32,14 +32,14 @@
 
 ### `exam_frac`（考试机制）
 
-`src/unilab/tasks/supermimic/manager_terms.py` 第 598 行 `configure_exam_margin`：
+`src/unilab/tasks/supermimic/manager_terms.py` 第 610 行 `configure_exam_margin`：
 把最后 `exam_frac × num_envs` 个环境划为"考场"，从第 `exam_start_iter` 步开始，
 这些环境**从片段首帧起跑完整片段、不允许提前终止**，用 EMA 策略采集。
 专门用来暴露"看起来活着但跟不上"的策略。
 
 ### `exam_margin`（frontier 练习）
 
-`manager_terms.py:113` `sample_frontier_frames`：
+`manager_terms.py:122` `sample_frontier_frames`：
 按每个片段的 EMA 失败率重选考场片段，并把 `frontier_frac` 比例的练习起点
 放在**失败帧前 50 帧到片段末尾**——直接对着失败点练。
 
@@ -55,7 +55,7 @@
 
 ### 采样公式先天偏向简单片段
 
-`manager_terms.py:78`：
+`manager_terms.py:87`：
 
 ```python
 return 0.5 / bin_G.numel() + 0.4 * soft + 0.1 * bin_w_avg / bin_w_avg.sum()
